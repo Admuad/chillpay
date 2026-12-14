@@ -32,31 +32,45 @@ plainly. Hashes appear only after network confirmation.
 ## The product app
 
 `app.html` is the real app behind the showcase, on the same contract and
-engine. A trader creates a trip (names, route, cargo, temperature limit,
-hours, fare in naira, grace), sees the hourly slice preview and the testnet
-XLM mirror (1 XLM per 10,000 naira, labelled as a mirror, not a price), and
-locks the fare on Stellar testnet with throwaway browser keys. The logger
-key seals at locking and both sides see its short seal ID. The driver joins
-by trip code and sees the locked fare, route, hours, limit and earned slices
-before moving. The labelled logger simulator signs each hour and settles it
-on-chain; warm hours refund, proof rows link to the explorer, and the final
-`get_trip` read-back sits beside a copyable receipt. Cancel before start is
-wired to the contract. Trip history and per-driver cold-hours records are
-saved in this browser (localStorage) until a backend exists; the trip code
-carries public terms only, never secret keys, so joining on another device
-is a read-only view of the terms for now. If friendbot or RPC fails during
-locking, the trip saves as a local draft with a retry path and no invented
-hashes.
+engine, with the full product flow mapped end to end:
+
+1. **Find a driver.** The Drivers board lists seeded demo drivers (labelled
+   as such) with route, vehicle, cold-hours record, rating, usual fare and
+   availability. Or the trader names her own driver, who gets a trip code.
+2. **Invite and assignment.** Creating a trip sends an invitation with the
+   full terms. The driver accepts or rejects in the Driver inbox;
+   invitations expire after 30 minutes. Reject or expiry returns the trip
+   to the board to invite another driver.
+3. **Fund the escrow.** Only after acceptance does the trader pay: wallet
+   balance, fare plus 1.5% simulated platform fee breakdown, money path
+   (wallet to contract escrow to hourly slices), insufficient-balance state
+   with simulated anchor top-up (bank transfer or USSD). Confirming locks
+   the fare on Stellar testnet (1 XLM per 10,000 naira mirror, labelled,
+   not a price) and only then charges the simulated wallet. A failed lock
+   charges nothing and invents no hashes.
+4. **Seal and run.** The logger key seals in the contract at funding; the
+   physical seal is confirmed at loading. No acceptance, no lock. No seal,
+   no start: hours cannot settle before both gates pass.
+5. **Driver payout.** Cold slices land in the driver testnet account hour
+   by hour, warm deductions are itemised on his payout wallet and receipt,
+   and withdrawing simulates the anchor cash-out to bank with a reference
+   and payout history.
+
+Cancel before start returns fare and fee. Trip history, wallet ledger and
+per-driver cold-hours records are saved in this browser (localStorage)
+until a backend exists; the trip code carries public terms only, never
+secret keys, so joining on another device is a read-only view of the
+invitation for now. Real USDC anchor ramp is roadmap.
 
 ## Run the tests
 
 ```bash
-npm test              # 39 unit tests
+npm test              # 51 unit tests
 npm run ui-live-trip  # drive the showcase headlessly through a live testnet trip
 npm run product-live-trip  # drive the product app: create, join, warm refund, settle, cancel
 ```
 
-39 tests: slice verdicts (cold/warm/partial/grace, threshold boundary,
+51 tests: slice verdicts (cold/warm/partial/grace, threshold boundary,
 rounding, conservation across 200 random trips), logger signing
 (valid signature, tampered temperature, wrong key, replay, out-of-order
 hour, non-60-minute batch, wrong trip), an end-to-end signed trip, wiring
@@ -65,7 +79,11 @@ proof-panel state machine incl. honest local/partial failure), plus product
 logic (trip validation with plain errors, slice preview conservation, fare
 mirror, trip-code round-trip with typo detection and no secrets in the code,
 logger seal fingerprint, simulator readings, history and cold-record
-aggregation, receipt text).
+aggregation, receipt text), plus product flow (funding quote and fee,
+insufficient balance and top-up, debit and cancel refund, demo board
+ranking, assignment invite/accept/reject/expire/assigned, invalid
+transitions, start gate, driver payout and withdraw, conservation across
+funding, settlement and payout incl. 100 random trips).
 
 ## What is real, what is simulated
 
@@ -76,9 +94,10 @@ aggregation, receipt text).
 | Temperature logger | Simulator device, labelled in the UI, but signing is real Ed25519 over the canonical batch form, now wired into the scene: the browser seals a logger key at trip creation and signs each hour; the contract verifies on-chain |
 | Stellar / Soroban settlement | Real on testnet and wired into the UI. Contract `CDABYUQIVQ2RG6PJ3Z7S66DOVXHX3U26UKVX4U6F5NXS2O4IRWQXKGWN`. Scripted trip (7 XLM driver, 1 XLM refunded) plus a full trip driven through the browser UI (trip #2, cooling switched off mid-trip, 4.5 XLM driver / 3.5 XLM refunded, `get_trip` read-back Settled). Hashes in `docs/testnet-proof.md`. Live proof panel links every hour to the explorer |
 | Keys / money | Throwaway testnet keys generated in the browser per run, friendbot-funded. Testnet XLM only, never mainnet, never user keys |
-| Product app (`app.html`) | Real frontend on the same contract: create and lock a trip, driver join by trip code, sealed logger ID, hourly simulator settlement, cancel before start, proof rows, receipt, same-device history and cold-hours records. Verified headlessly for validation, preview, honest draft-on-network-failure, join, history, and 360/390/430/desktop layout with zero overflow; the live product trip script (`npm run product-live-trip`) drives create, warm refund, settle and cancel on testnet |
+| Product app (`app.html`) | Real frontend on the same contract: driver board, invite/accept/reject/expire assignment, wallet funding with fee breakdown and insufficient-balance top-up, escrow lock, logger seal gate, hourly simulator settlement, driver payout wallet with withdraw, cancel before start, proof rows, receipt, same-device history. Live-verified 14 Dec 2026 through the new flow: trip #4 invited, accepted, funded, sealed, warm hour refunded, settled (driver 2 XLM, refund 1 XLM), withdrawn; trip #5 topped up a shortfall, funded, cancelled with full refund read-back. Zero console errors, zero overflow at 360/390/430/desktop |
+| Demo drivers, wallet top-up, bank cash-out | Simulated and labelled: seeded board drivers, anchor top-up and payout legs with references. Escrow lock and slices are real testnet transactions |
 | Trip code / history | Same-device only until a backend exists. The code carries public terms and a typo check, never secret keys; cross-device join is read-only. History lives in localStorage |
-| Naira ramp | Not yet. The fare is a labelled testnet XLM mirror; no anchor on/off-ramp in this slice |
+| Naira / USDC anchor ramp | Simulated legs only. The fare is a labelled testnet XLM mirror; real anchor on/off-ramp is roadmap |
 
 ## Architecture
 
@@ -90,6 +109,9 @@ aggregation, receipt text).
   driver view, logger simulator, proof and receipt, same-device history.
 - `src/product.js` — pure product logic (validation, trip code, preview,
   history aggregation), unit-tested, same code in browser and Node.
+- `src/flow.js` — pure product flow: demo driver board, funding quote and
+  wallet, assignment state machine, start gate, driver payout,
+  conservation checks. Unit-tested, same code in browser and Node.
 - `src/slices.js` — pure slice engine (UMD, runs in browser and Node).
   Integer minor units; driver paid + trader refunded always equals locked total.
 - `src/wiring.js` — pure live-wiring helpers: canonical batch form, explorer
@@ -113,7 +135,9 @@ aggregation, receipt text).
    settled on testnet (trip #2), screenshots at 360/390/430/desktop with zero
    overflow and zero console errors.
 4. ~~Product app slice 1: create, lock, join by code, settle hourly, cancel,
-   history.~~ Built 14 Dec 2026 next to the showcase; live product-trip
-   verification script ready to run where testnet egress allows.
-5. UI polish pass (motion, videography framing for the demo).
-6. 60-second demo video and DoraHacks submission package.
+   history.~~ Built 14 Dec 2026 next to the showcase.
+5. ~~Product flow gaps: funding wallet, driver board, assignment
+   accept/reject/expire, seal gate, driver payout.~~ Built and
+   live-verified 14 Dec 2026 (trips #4 and #5 on testnet).
+6. UI polish pass (motion, videography framing for the demo).
+7. 60-second demo video and DoraHacks submission package.

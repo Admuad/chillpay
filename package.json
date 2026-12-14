@@ -3,7 +3,7 @@
   "private": true,
   "version": "0.1.0",
   "scripts": {
-    "test": "node --test tests/slices.test.js tests/logger.test.js tests/wiring.test.js tests/product.test.js",
+    "test": "node --test tests/slices.test.js tests/logger.test.js tests/wiring.test.js tests/product.test.js tests/flow.test.js",
     "testnet-trip": "node scripts/testnet-trip.mjs",
     "ui-live-trip": "node scripts/ui-live-trip.mjs",
     "product-live-trip": "node scripts/product-live-trip.mjs"

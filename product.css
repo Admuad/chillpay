@@ -114,3 +114,63 @@ input[aria-invalid="true"],select[aria-invalid="true"]{border-color:var(--amber)
 @media (prefers-reduced-motion:reduce){
   *,*::before,*::after{animation-duration:.01ms!important;transition-duration:.01ms!important}
 }
+
+/* Flow surfaces: board, inbox, wallet, stepper, money path */
+.segmented{flex-wrap:wrap;border-radius:22px}
+.driver-choice{background:#eef8f2;border:1px solid var(--green);border-radius:12px;
+  padding:.7rem .9rem;margin:0 0 1rem;font-size:.93rem}
+.link-btn{font:inherit;font-weight:700;color:var(--teal);background:none;border:0;
+  padding:0;cursor:pointer;text-decoration:underline;text-underline-offset:2px}
+.driver-board{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:1rem}
+.driver-card{background:linear-gradient(165deg,#eaf6fb,var(--card) 55%);border:1px solid var(--line);
+  border-radius:18px;padding:1.1rem;animation:sliceIn .5s cubic-bezier(.34,1.56,.64,1) backwards}
+.driver-card.unavailable{opacity:.62}
+.driver-head{display:flex;justify-content:space-between;align-items:center;gap:.6rem}
+.driver-head h3{font-family:var(--serif);font-size:1.35rem;margin:0}
+.driver-route{font-weight:700;margin:.4rem 0 0}
+.driver-stats{display:flex;flex-wrap:wrap;gap:.4rem 1.1rem;margin:.6rem 0;font-size:.92rem;color:var(--ink-soft)}
+.driver-stats strong{color:var(--teal-deep);font-size:1.05rem}
+.driver-fare{font-family:var(--mono);font-size:.82rem;margin:.2rem 0 .8rem}
+.demo-tag{font-family:var(--mono);font-size:.66rem;letter-spacing:.06em;text-transform:uppercase;
+  color:var(--ink-soft);margin:.7rem 0 0}
+.inbox-list{display:grid;gap:.7rem;margin:0 0 1.2rem}
+.inbox-item{display:flex;flex-wrap:wrap;gap:.6rem 1.2rem;align-items:center;justify-content:space-between;
+  background:#eef8f2;border:1px solid var(--green);border-radius:16px;padding:.9rem 1.1rem}
+.wallet-grid{display:grid;grid-template-columns:1fr 1fr;gap:1.2rem;align-items:start}
+.wallet-grid .ws-card h4{font-family:var(--serif);margin:1.1rem 0 .5rem}
+.wallet-balance{font-size:2.2rem;font-weight:700;color:var(--teal-deep);margin:.2rem 0;
+  font-variant-numeric:tabular-nums}
+.ledger-list{list-style:none;margin:0;padding:0}
+.ledger-row{display:flex;flex-wrap:wrap;gap:.2rem 1rem;justify-content:space-between;
+  padding:.5rem .1rem;border-bottom:1px dashed var(--line);font-size:.9rem}
+.ledger-row span:last-child{font-family:var(--mono);font-size:.82rem;text-align:right}
+.payout-block{border-top:1px solid var(--line);padding-top:.6rem;margin-top:.6rem}
+.stepper{list-style:none;display:flex;flex-wrap:wrap;gap:.45rem;margin:1.1rem 0 .4rem;padding:0}
+.stepper li{display:flex;align-items:center;gap:.45rem;font-family:var(--mono);font-size:.7rem;
+  letter-spacing:.05em;text-transform:uppercase;color:var(--ink-soft);
+  border:1px solid var(--line);border-radius:999px;padding:.35rem .75rem .35rem .4rem;background:#fff}
+.stepper .step-dot{width:22px;height:22px;border-radius:50%;display:grid;place-items:center;
+  background:var(--paper);border:1.5px solid var(--grey);font-size:.72rem}
+.stepper li.done{color:var(--teal-deep);border-color:var(--green);background:#eef8f2}
+.stepper li.done .step-dot{background:var(--green);border-color:var(--green);color:#fff}
+.stepper li.current{color:var(--ink);border-color:var(--ice-deep);background:#eaf6fb;
+  box-shadow:0 6px 16px rgba(74,163,199,.25)}
+.money-path{list-style:none;display:flex;flex-wrap:wrap;gap:.5rem;align-items:stretch;
+  margin:0 0 1rem;padding:0}
+.money-path li:not(.arrow){flex:1 1 120px;background:#f2fafd;border:1px solid var(--ice-deep);
+  border-radius:14px;padding:.65rem .8rem}
+.money-path li span{display:block;font-family:var(--mono);font-size:.66rem;letter-spacing:.08em;
+  text-transform:uppercase;color:var(--ink-soft)}
+.money-path li strong{display:block;margin-top:.15rem;font-size:.95rem}
+.money-path .arrow{align-self:center;color:var(--teal);font-weight:700}
+.insufficient{background:#fdf6ea;border:1px solid var(--amber);border-radius:12px;
+  padding:.7rem .9rem;font-weight:600;color:#9a5a1d}
+.invite-row{display:flex;flex-wrap:wrap;gap:.5rem}
+.status-chip.open,.status-chip.invited{background:#fdf6ea;border-color:var(--amber);color:#9a5a1d}
+.status-chip.accepted,.status-chip.assigned{background:#eaf6fb;border-color:var(--ice-deep);color:var(--teal-deep)}
+@media (max-width:860px){.wallet-grid{grid-template-columns:1fr}}
+@media (max-width:560px){
+  .segmented .seg{flex:1 1 30%}
+  .money-path .arrow{display:none}
+  .inbox-item .btn{flex:1 1 100%}
+}

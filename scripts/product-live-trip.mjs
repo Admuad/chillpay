@@ -1,6 +1,7 @@
 // Drive the real ChillPay product app headlessly: validation, slice preview,
-// live testnet create, driver join by trip code, one warm hour refund, settle
-// the rest, history, then a second trip cancelled before start.
+// driver board, invite, accept, fund escrow on testnet, seal logger, driver
+// join by trip code, one warm hour refund, settle the rest, driver withdraw,
+// history, then a second trip topped up, funded and cancelled before start.
 // Playwright lives in ~/workspace/tools/pw-verify (not a repo dependency).
 // VM note: Chromium cannot auth to this VM's egress proxy, so the harness
 // relays only friendbot + Soroban RPC through Node fetch. Keys, signing and
@@ -109,6 +110,20 @@ const preview = await page.evaluate(() => ({
   mirror: document.getElementById('mirrorNote').textContent
 }));
 await page.click('#createBtn');
+// Assignment gate: invited first, no lock until the driver accepts.
+let sInvite = await waitFor('invitation sent', (x) => x.activeFlowState === 'invited');
+const inviteCheck = await page.evaluate(() => ({
+  badge: document.getElementById('wsBadge').textContent,
+  acceptVisible: !!document.getElementById('acceptBtn'),
+  stepper: document.getElementById('wsStepper').textContent.replace(/\s+/g, ' ').trim()
+}));
+await page.click('#acceptBtn');
+await waitFor('driver accepted', (x) => x.activeFlowState === 'accepted');
+const fundingCheck = await page.evaluate(() => ({
+  funding: document.getElementById('fundingBody').textContent.replace(/\s+/g, ' ').trim(),
+  confirmVisible: !!document.getElementById('confirmLockBtn')
+}));
+await page.click('#confirmLockBtn');
 if (process.env.PRODUCT_OFFLINE) {
   // Fallback verification when live testnet egress is blocked: the create
   // attempt must fail honestly into a saved local draft with a retry path,
@@ -146,15 +161,23 @@ if (process.env.PRODUCT_OFFLINE) {
     items: document.querySelectorAll('#historyList .history-item').length
   }));
   console.log('PRODUCT_OFFLINE_JSON_START');
-  console.log(JSON.stringify({ validation, preview, draftCheck, joinCheck: joinCheck0,
+  console.log(JSON.stringify({ validation, preview, inviteCheck, fundingCheck, draftCheck, joinCheck: joinCheck0,
     historyCheck: historyCheck0, overflow, consoleErrors: errors, trips: s0.trips }, null, 2));
   console.log('PRODUCT_OFFLINE_JSON_END');
   await browser.close();
   server.close();
   process.exit(0);
 }
-let s = await waitFor('trip locked', (x) => x.activeStatus === 'locked' || (x.activeStatus === 'draft' && x.trips[0] && x.trips[0].error));
-if (s.activeStatus !== 'locked') throw new Error('create failed, draft saved: ' + JSON.stringify(s.trips[0].error));
+let s = await waitFor('escrow funded, driver assigned',
+  (x) => x.activeFlowState === 'assigned' || (x.activeFlowState === 'draft' && x.trips[0] && x.trips[0].error));
+if (s.activeFlowState !== 'assigned') throw new Error('funding failed, draft saved: ' + JSON.stringify(s.trips[0].error));
+// Start gate: hours cannot settle until the logger seal is confirmed.
+const sealGate = await page.evaluate(() => ({
+  submitDisabled: document.getElementById('submitHourBtn').disabled,
+  sealVisible: !document.getElementById('sealBtn').hidden
+}));
+await page.click('#sealBtn');
+await page.waitForTimeout(300);
 const tripCode = await page.inputValue('#wsCode');
 
 // Driver joins by trip code on the same device.
@@ -175,6 +198,18 @@ await page.click('#coolingBtn');
 await page.click('#runRestBtn');
 s = await waitFor('trip settled with read-back',
   (x) => x.activeStatus === 'settled' && x.trips[0].readBack);
+// Driver payout: withdraw earned slices (simulated anchor cash-out).
+const payoutCheck = await page.evaluate(() => ({
+  payout: document.getElementById('driverPayoutBody').textContent.replace(/\s+/g, ' ').trim(),
+  withdrawVisible: !document.getElementById('withdrawBtn').hidden
+}));
+await page.click('#withdrawBtn');
+await page.waitForTimeout(400);
+const withdrawCheck = await page.evaluate(() => ({
+  status: document.getElementById('wsStatus').textContent,
+  withdrawals: window.__chillpayProduct.summary().withdrawals,
+  balance: window.__chillpayProduct.summary().traderBalanceNaira
+}));
 await page.evaluate(() => document.getElementById('workspace').scrollIntoView());
 await page.waitForTimeout(600);
 await page.screenshot({ path: join(root, 'screenshots/product-390-workspace.png') });
@@ -198,13 +233,27 @@ await page.click('[data-view="new"]');
 await page.fill('input[name="hours"]', '2');
 await page.fill('input[name="fareNaira"]', '20000');
 await page.click('#createBtn');
-s = await waitFor('second trip locked', (x) => x.trips.length === 2 && (x.activeStatus === 'locked' || (x.activeStatus === 'draft' && x.trips[0].error)));
+await waitFor('second invitation', (x) => x.trips.length === 2 && x.activeFlowState === 'invited');
+await page.click('#acceptBtn');
+await waitFor('second accepted', (x) => x.activeFlowState === 'accepted');
+// Wallet is short after trip one, so the insufficient-balance top-up shows.
+const shortfallCheck = await page.evaluate(() => ({
+  topupVisible: !!document.getElementById('fundTopupBtn'),
+  funding: document.getElementById('fundingBody').textContent.replace(/\s+/g, ' ').trim()
+}));
+if (shortfallCheck.topupVisible) {
+  await page.click('#fundTopupBtn');
+  await page.waitForTimeout(1500);
+}
+await page.click('#confirmLockBtn');
+s = await waitFor('second trip assigned', (x) => x.trips.length === 2 && (x.activeFlowState === 'assigned' || (x.activeFlowState === 'draft' && x.trips[0].error)));
 await page.click('#cancelBtn');
 s = await waitFor('second trip cancelled with read-back',
   (x) => x.activeStatus === 'cancelled' && x.trips[0].readBack);
 
 console.log('PRODUCT_JSON_START');
-console.log(JSON.stringify({ validation, preview, joinCheck, historyCheck, overflow,
+console.log(JSON.stringify({ validation, preview, inviteCheck, fundingCheck, sealGate,
+  joinCheck, payoutCheck, withdrawCheck, historyCheck, shortfallCheck, overflow,
   consoleErrors: errors, trips: s.trips }, null, 2));
 console.log('PRODUCT_JSON_END');
 await browser.close();

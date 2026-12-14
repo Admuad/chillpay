@@ -34,6 +34,8 @@
         <li><strong>Money:</strong> testnet XLM mirror, 1 XLM per &#8358;10,000 of fare. No real money, no wallet, no sign-up.</li>
         <li><strong>Keys:</strong> throwaway testnet keys made in your browser, funded by friendbot, kept only in this browser.</li>
         <li><strong>Logger:</strong> a simulator device with real Ed25519 signing. The contract verifies every batch.</li>
+        <li><strong>Drivers:</strong> the board lists seeded demo drivers, labelled as such. Inviting your own driver by trip code also works.</li>
+        <li><strong>Wallet and payout:</strong> top-up and bank cash-out are simulated anchor legs. The escrow lock and hourly slices are real testnet transactions. USDC anchor ramp is roadmap.</li>
         <li><strong>History:</strong> saved on this device until a backend exists.</li>
       </ul>
     </div>
@@ -41,7 +43,9 @@
 
   <nav class="segmented" aria-label="ChillPay app views">
     <button type="button" class="seg is-active" data-view="new" aria-pressed="true">New trip</button>
-    <button type="button" class="seg" data-view="join" aria-pressed="false">Join as driver</button>
+    <button type="button" class="seg" data-view="drivers" aria-pressed="false">Drivers</button>
+    <button type="button" class="seg" data-view="join" aria-pressed="false">Driver inbox</button>
+    <button type="button" class="seg" data-view="wallet" aria-pressed="false">Wallet</button>
     <button type="button" class="seg" data-view="history" aria-pressed="false">My trips</button>
   </nav>
 
@@ -96,7 +100,11 @@
           </label>
         </div>
         <p class="mirror-note" id="mirrorNote"></p>
-        <button type="submit" class="btn btn-primary btn-wide" id="createBtn">Lock fare and seal logger</button>
+        <div class="driver-choice" id="driverChoice" aria-live="polite"></div>
+        <p class="form-note">How it flows: you invite a driver, the driver accepts or rejects,
+        then you fund the escrow from your wallet, the logger seals at loading, and only then
+        does the truck move. No acceptance, no lock. No seal, no start.</p>
+        <button type="submit" class="btn btn-primary btn-wide" id="createBtn">Create trip and invite driver</button>
         <p class="status-line" id="createStatus" aria-live="polite"></p>
       </form>
 
@@ -114,18 +122,67 @@
   <!-- Driver: join -->
   <section id="view-join" class="view" hidden>
     <div class="join-card">
-      <h2>Join as driver</h2>
-      <p>Paste the trip code the trader gave you. You will see the locked fare, route, hours and
-      temperature limit before the truck moves, and your earned slices as hours settle.</p>
+      <h2>Driver inbox</h2>
+      <p>Invitations waiting for a driver on this device appear below with the full trip terms.
+      Accept or reject there. Or paste a trip code a trader gave you to open that invitation.</p>
+      <div id="inboxList" class="inbox-list"></div>
       <label class="field-wide">Trip code
         <textarea id="joinCode" rows="4" placeholder="CP1-..." autocomplete="off" spellcheck="false"></textarea>
         <span class="field-error" id="joinError"></span>
       </label>
-      <button type="button" class="btn btn-primary" id="joinBtn">Open trip</button>
+      <button type="button" class="btn btn-primary" id="joinBtn">Open invitation</button>
       <p class="form-note">Same-device note: the code carries the public trip terms and never carries
       secret keys. On the device that created the trip, joining opens the full workspace. On another
       device it opens a read-only view of the terms until a backend exists, because settling needs
       the sealed logger key kept on the creating device.</p>
+    </div>
+  </section>
+
+  <!-- Driver marketplace -->
+  <section id="view-drivers" class="view" hidden>
+    <h2>Driver board</h2>
+    <p class="form-note">Seeded demo drivers, labelled as such, so the marketplace flow can be
+    tested end to end. Cold record is the share of settled hours that stayed cold. Pick a driver
+    to invite on your next trip, or create a trip and share its code with your own driver.</p>
+    <div id="driverBoard" class="driver-board"></div>
+  </section>
+
+  <!-- Wallet -->
+  <section id="view-wallet" class="view" hidden>
+    <div class="wallet-grid">
+      <article class="ws-card">
+        <h3>Trader wallet</h3>
+        <p class="wallet-balance" id="traderBalance"></p>
+        <p class="form-note">Simulated anchor balance in naira. Top up by bank transfer or USSD,
+        then fund escrow from here when a driver accepts. The lock itself settles as testnet XLM
+        mirror in the contract. A real USDC anchor ramp is roadmap, not built yet.</p>
+        <div class="field-grid">
+          <label>Top-up amount (naira)
+            <input id="topupAmount" type="number" min="1000" step="500" value="40000" inputmode="numeric">
+          </label>
+          <label>Method
+            <select id="topupMethod">
+              <option value="bank">Bank transfer (simulated anchor)</option>
+              <option value="ussd">USSD (simulated anchor)</option>
+            </select>
+          </label>
+        </div>
+        <div class="controls">
+          <button type="button" class="btn btn-primary" id="topupBtn">Top up wallet</button>
+        </div>
+        <p class="status-line" id="topupStatus" aria-live="polite"></p>
+        <h4>Wallet ledger</h4>
+        <ol id="walletLedger" class="ledger-list"></ol>
+      </article>
+      <article class="ws-card">
+        <h3>Driver payout</h3>
+        <p class="form-note">Cold slices land in the driver testnet account hour by hour as they
+        settle. Withdrawing here simulates the anchor cash-out to a bank account. Warm hours are
+        deducted before they ever reach the driver, and his receipt shows why.</p>
+        <div id="driverPayouts"></div>
+        <h4>Payout history</h4>
+        <ol id="payoutHistory" class="ledger-list"></ol>
+      </article>
     </div>
   </section>
 
@@ -150,6 +207,8 @@
       <span class="proof-badge" id="wsBadge">Locked</span>
     </div>
 
+    <ol class="stepper" id="wsStepper" aria-label="Trip progress"></ol>
+
     <div class="route ws-route" aria-hidden="true">
       <span class="city" id="wsFrom"></span>
       <div class="road"><div class="truck" id="wsTruck"></div></div>
@@ -165,15 +224,29 @@
     <ol class="slices ws-slices" id="wsSlices"></ol>
 
     <div class="ws-grid">
+      <article class="ws-card" id="assignmentCard">
+        <h3>Driver assignment</h3>
+        <div id="assignmentBody"></div>
+        <p class="status-line" id="assignmentStatus" aria-live="polite"></p>
+      </article>
+
+      <article class="ws-card" id="fundingCard">
+        <h3>Fund the escrow</h3>
+        <div id="fundingBody"></div>
+        <p class="status-line" id="fundingStatus" aria-live="polite"></p>
+      </article>
+
       <article class="ws-card">
-        <h3>Driver view</h3>
+        <h3>Driver view and payout</h3>
         <dl class="proof-meta" id="driverMeta"></dl>
         <p class="form-note">Check the sealed logger ID on the crate matches the one above before moving.
         Your earned balance grows slice by slice as cold hours settle.</p>
         <label class="field-wide">Trip code for the driver
           <textarea id="wsCode" rows="4" readonly spellcheck="false"></textarea>
         </label>
+        <div id="driverPayoutBody"></div>
         <div class="controls">
+          <button type="button" class="btn btn-primary" id="withdrawBtn" hidden>Withdraw earnings</button>
           <button type="button" class="btn btn-ghost" id="copyCodeBtn">Copy trip code</button>
           <button type="button" class="btn btn-danger" id="cancelBtn" hidden>Cancel before start</button>
           <button type="button" class="btn btn-primary" id="retryBtn" hidden>Retry locking</button>
@@ -192,7 +265,9 @@
             <span class="temp-label" id="tempLabel">crate temperature, cooling on</span>
           </div>
         </div>
+        <div id="sealBody"></div>
         <div class="controls">
+          <button type="button" class="btn btn-primary" id="sealBtn" hidden>Confirm logger sealed in crate</button>
           <button type="button" class="btn btn-danger" id="coolingBtn">Driver switches off cooling</button>
           <button type="button" class="btn btn-primary" id="submitHourBtn">Submit next hour</button>
           <button type="button" class="btn btn-ghost" id="runRestBtn">Run remaining hours</button>
@@ -224,14 +299,17 @@
 </main>
 
 <footer>
-  <p>ChillPay for Stellar Hacks: Full Orbit. Real today: product trip creation, Soroban settlement on
-  Stellar testnet, signed logger batches, cancel before start, same-device history. Simulated today:
-  the temperature logger device. Not yet: anchor naira ramp, cross-device accounts, hardware logger.</p>
+  <p>ChillPay for Stellar Hacks: Full Orbit. Real today: product trip creation, driver invitation
+  and assignment states, Soroban settlement on Stellar testnet, signed logger batches, cancel
+  before start, same-device history. Simulated today: the temperature logger device, seeded demo
+  drivers, wallet top-up and bank cash-out anchor legs. Not yet: real USDC anchor ramp,
+  cross-device accounts, hardware logger.</p>
 </footer>
 
 <script src="src/slices.js"></script>
 <script src="src/wiring.js"></script>
 <script src="src/product.js"></script>
+<script src="src/flow.js"></script>
 <script src="product.js"></script>
 </body>
 </html>
