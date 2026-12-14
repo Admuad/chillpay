@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ChillPay app: lock the fare, earn it cold</title>
+<meta name="description" content="Create a ChillPay trip, lock the fare on Stellar testnet, seal the logger, and settle each hour by the temperature record.">
+<link rel="stylesheet" href="styles.css">
+<link rel="stylesheet" href="product.css">
+</head>
+<body>
+<header class="topbar">
+  <div class="brand"><span class="brand-mark" aria-hidden="true"></span>ChillPay</div>
+  <div class="labels">
+    <span class="pill">Product app</span>
+    <span class="pill">Live on Stellar testnet</span>
+    <span class="pill pill-warn">Logger: simulator, real signing</span>
+    <a class="pill pill-link" href="index.html">Watch the showcase</a>
+  </div>
+</header>
+
+<main class="product">
+  <section class="app-hero">
+    <div>
+      <p class="kicker">Trader locks &middot; logger proves &middot; driver earns</p>
+      <h1>Lock the fare.<br>Earn it <em>cold</em>.</h1>
+      <p class="lede">Create a real trip below. The fare locks in the ChillPay contract on
+      Stellar testnet, the logger key seals at loading, and every hour settles by the signed
+      temperature record. Warm hours refund the trader on their own.</p>
+    </div>
+    <div class="honest-card" aria-label="What is real in this app">
+      <h2>Honest labels</h2>
+      <ul>
+        <li><strong>Money:</strong> testnet XLM mirror, 1 XLM per &#8358;10,000 of fare. No real money, no wallet, no sign-up.</li>
+        <li><strong>Keys:</strong> throwaway testnet keys made in your browser, funded by friendbot, kept only in this browser.</li>
+        <li><strong>Logger:</strong> a simulator device with real Ed25519 signing. The contract verifies every batch.</li>
+        <li><strong>History:</strong> saved on this device until a backend exists.</li>
+      </ul>
+    </div>
+  </section>
+
+  <nav class="segmented" aria-label="ChillPay app views">
+    <button type="button" class="seg is-active" data-view="new" aria-pressed="true">New trip</button>
+    <button type="button" class="seg" data-view="join" aria-pressed="false">Join as driver</button>
+    <button type="button" class="seg" data-view="history" aria-pressed="false">My trips</button>
+  </nav>
+
+  <!-- Trader: create -->
+  <section id="view-new" class="view">
+    <div class="create-grid">
+      <form id="tripForm" novalidate>
+        <h2>New trip</h2>
+        <p class="form-note">Defaults are filled so you can lock a trip in under two minutes. Change anything.</p>
+        <div class="field-grid">
+          <label>Trader name
+            <input name="traderName" value="Mama Ngozi" autocomplete="off">
+            <span class="field-error" data-error="traderName"></span>
+          </label>
+          <label>Driver name
+            <input name="driverName" value="Ibrahim" autocomplete="off">
+            <span class="field-error" data-error="driverName"></span>
+          </label>
+          <label>Loading place
+            <input name="from" value="Lagos" autocomplete="off">
+            <span class="field-error" data-error="from"></span>
+          </label>
+          <label>Destination
+            <input name="to" value="Abuja" autocomplete="off">
+            <span class="field-error" data-error="to"></span>
+          </label>
+          <label class="field-wide">Cargo in the crate
+            <input name="cargo" value="Fresh fish, crate 07" autocomplete="off">
+            <span class="field-error" data-error="cargo"></span>
+          </label>
+          <label>Temperature limit (&#176;C)
+            <input name="thresholdC" type="number" step="0.5" min="-5" max="15" value="4" inputmode="decimal">
+            <span class="field-error" data-error="thresholdC"></span>
+          </label>
+          <label>Trip length (hours)
+            <input name="hours" type="number" step="1" min="1" max="24" value="8" inputmode="numeric">
+            <span class="field-error" data-error="hours"></span>
+          </label>
+          <label>Fare (naira)
+            <input name="fareNaira" type="number" step="500" min="5000" max="2000000" value="80000" inputmode="numeric">
+            <span class="field-error" data-error="fareNaira"></span>
+          </label>
+          <label>Grace per hour
+            <select name="graceMinutes">
+              <option value="0">No grace</option>
+              <option value="5">5 warm minutes</option>
+              <option value="10">10 warm minutes</option>
+              <option value="15" selected>15 warm minutes</option>
+              <option value="20">20 warm minutes</option>
+            </select>
+            <span class="field-error" data-error="graceMinutes"></span>
+          </label>
+        </div>
+        <p class="mirror-note" id="mirrorNote"></p>
+        <button type="submit" class="btn btn-primary btn-wide" id="createBtn">Lock fare and seal logger</button>
+        <p class="status-line" id="createStatus" aria-live="polite"></p>
+      </form>
+
+      <aside class="preview-card" aria-label="Hourly slice preview">
+        <h2>Slice preview</h2>
+        <p class="form-note" id="previewSummary"></p>
+        <ol class="preview-slices" id="previewSlices"></ol>
+        <p class="form-note">Cold hour: slice pays the driver. Warm hour past grace: slice refunds
+        the trader. Part cold: split by cold minutes. The contract computes the verdict from the
+        signed readings, never from a claim.</p>
+      </aside>
+    </div>
+  </section>
+
+  <!-- Driver: join -->
+  <section id="view-join" class="view" hidden>
+    <div class="join-card">
+      <h2>Join as driver</h2>
+      <p>Paste the trip code the trader gave you. You will see the locked fare, route, hours and
+      temperature limit before the truck moves, and your earned slices as hours settle.</p>
+      <label class="field-wide">Trip code
+        <textarea id="joinCode" rows="4" placeholder="CP1-..." autocomplete="off" spellcheck="false"></textarea>
+        <span class="field-error" id="joinError"></span>
+      </label>
+      <button type="button" class="btn btn-primary" id="joinBtn">Open trip</button>
+      <p class="form-note">Same-device note: the code carries the public trip terms and never carries
+      secret keys. On the device that created the trip, joining opens the full workspace. On another
+      device it opens a read-only view of the terms until a backend exists, because settling needs
+      the sealed logger key kept on the creating device.</p>
+    </div>
+  </section>
+
+  <!-- History -->
+  <section id="view-history" class="view" hidden>
+    <h2>My trips on this device</h2>
+    <p class="form-note">History and cold-hours records live in this browser until a backend exists.
+    Nothing here is a real-money record. It is testnet proof you can reopen.</p>
+    <div id="coldRecords" class="cold-records"></div>
+    <ol id="historyList" class="history-list"></ol>
+    <p class="form-note" id="historyEmpty">No trips yet. Create one and it will be saved here, even if the network fails.</p>
+  </section>
+
+  <!-- Active trip workspace -->
+  <section id="workspace" class="workspace" hidden aria-live="polite">
+    <div class="ws-head">
+      <div>
+        <p class="kicker" id="wsKicker">Trip</p>
+        <h2 id="wsTitle"></h2>
+        <p class="ws-sub" id="wsSub"></p>
+      </div>
+      <span class="proof-badge" id="wsBadge">Locked</span>
+    </div>
+
+    <div class="route ws-route" aria-hidden="true">
+      <span class="city" id="wsFrom"></span>
+      <div class="road"><div class="truck" id="wsTruck"></div></div>
+      <span class="city" id="wsTo"></span>
+    </div>
+
+    <div class="totals ws-totals">
+      <div><span class="total-label" id="wsLockedLabel">Still locked</span><span class="total-value" id="wsLocked"></span></div>
+      <div><span class="total-label" id="wsEarnedLabel">Driver earned</span><span class="total-value" id="wsEarned"></span></div>
+      <div><span class="total-label">Refunded to trader</span><span class="total-value refund" id="wsRefunded"></span></div>
+    </div>
+
+    <ol class="slices ws-slices" id="wsSlices"></ol>
+
+    <div class="ws-grid">
+      <article class="ws-card">
+        <h3>Driver view</h3>
+        <dl class="proof-meta" id="driverMeta"></dl>
+        <p class="form-note">Check the sealed logger ID on the crate matches the one above before moving.
+        Your earned balance grows slice by slice as cold hours settle.</p>
+        <label class="field-wide">Trip code for the driver
+          <textarea id="wsCode" rows="4" readonly spellcheck="false"></textarea>
+        </label>
+        <div class="controls">
+          <button type="button" class="btn btn-ghost" id="copyCodeBtn">Copy trip code</button>
+          <button type="button" class="btn btn-danger" id="cancelBtn" hidden>Cancel before start</button>
+          <button type="button" class="btn btn-primary" id="retryBtn" hidden>Retry locking</button>
+        </div>
+        <p class="status-line" id="wsStatus"></p>
+      </article>
+
+      <article class="ws-card logger-card">
+        <h3>Logger simulator</h3>
+        <p class="form-note">Simulator device, real signing. Each hour signs six readings, ten minutes
+        apart, and settles on Stellar testnet. Switch cooling off to watch a warm slice refund.</p>
+        <div class="temp-row">
+          <div class="temp-dial" aria-hidden="true"><div class="temp-needle" id="tempNeedle"></div></div>
+          <div>
+            <span class="temp-value" id="tempValue">2.0&#176;C</span>
+            <span class="temp-label" id="tempLabel">crate temperature, cooling on</span>
+          </div>
+        </div>
+        <div class="controls">
+          <button type="button" class="btn btn-danger" id="coolingBtn">Driver switches off cooling</button>
+          <button type="button" class="btn btn-primary" id="submitHourBtn">Submit next hour</button>
+          <button type="button" class="btn btn-ghost" id="runRestBtn">Run remaining hours</button>
+        </div>
+        <p class="status-line" id="loggerStatus"></p>
+      </article>
+    </div>
+
+    <section class="proof ws-proof" aria-label="On-chain proof for this trip">
+      <div class="proof-head">
+        <h2>Proof</h2>
+        <span class="proof-badge" id="proofBadge">Stellar testnet</span>
+      </div>
+      <dl class="proof-meta" id="proofMeta"></dl>
+      <ol class="proof-hours" id="proofHours"></ol>
+      <p class="proof-readback" id="readBack" hidden></p>
+    </section>
+
+    <section class="receipt" id="receipt" hidden>
+      <h2>Receipt</h2>
+      <pre id="receiptText"></pre>
+      <div class="controls">
+        <button type="button" class="btn btn-ghost receipt-btn" id="copyReceiptBtn">Copy receipt</button>
+      </div>
+      <p class="receipt-note">Share this receipt with both sides. Every hash links to the Stellar
+      testnet explorer in the proof panel above.</p>
+    </section>
+  </section>
+</main>
+
+<footer>
+  <p>ChillPay for Stellar Hacks: Full Orbit. Real today: product trip creation, Soroban settlement on
+  Stellar testnet, signed logger batches, cancel before start, same-device history. Simulated today:
+  the temperature logger device. Not yet: anchor naira ramp, cross-device accounts, hardware logger.</p>
+</footer>
+
+<script src="src/slices.js"></script>
+<script src="src/wiring.js"></script>
+<script src="src/product.js"></script>
+<script src="product.js"></script>
+</body>
+</html>
