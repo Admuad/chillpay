@@ -2,9 +2,15 @@
 
 **She pays for cold, not promises.**
 
-A fish trader locks transport money before the truck moves. The driver earns
-each hourly slice only if the crate stayed cold, proven by a signed temperature
-logger sealed inside. Warm hours refund the trader automatically.
+Lagos to Accra, cold all the way. A fish trader pays naira in, the fare locks
+as USDC in Soroban escrow before the truck moves, and the driver earns cedis
+for each hourly slice the crate stayed cold, proven by a signed temperature
+logger sealed inside. Warm hours refund the trader automatically. Border
+dwell is forgiven with a signed attestation, so the driver is not punished
+for border time. Neither side needs a Stellar account in the product story:
+naira in, cedis out, anchors at the edges (simulated and labelled in this
+demo, no anchor partnership yet). Local Lagos to Abuja runs use the same
+contract as a secondary mode.
 
 Built for Stellar Hacks: Full Orbit (deadline 29 Dec 2026, 21:00 WAT).
 
@@ -56,21 +62,25 @@ engine, with the full product flow mapped end to end:
    and withdrawing simulates the anchor cash-out to bank with a reference
    and payout history.
 
-Cancel before start returns fare and fee. Trip history, wallet ledger and
+Border dwell, silent-logger alerts, dispute pause/resolve on-chain, an
+activity feed for both sides, and trader plus driver receipts are built in.
+Cross-device trip codes carry public terms and poll `get_trip` read-only
+every 15 seconds for live status; settling stays on the creating device
+until a backend exists. Cancel before start returns fare and fee. Trip history, wallet ledger and
 per-driver cold-hours records are saved in this browser (localStorage)
 until a backend exists; the trip code carries public terms only, never
 secret keys, so joining on another device is a read-only view of the
-invitation for now. Real USDC anchor ramp is roadmap.
+invitation for now. Anchor legs are simulated; escrow is real Circle testnet USDC.
 
 ## Run the tests
 
 ```bash
-npm test              # 51 unit tests
+npm test              # 77 unit tests
 npm run ui-live-trip  # drive the showcase headlessly through a live testnet trip
 npm run product-live-trip  # drive the product app: create, join, warm refund, settle, cancel
 ```
 
-51 tests: slice verdicts (cold/warm/partial/grace, threshold boundary,
+77 tests: slice verdicts (cold/warm/partial/grace, threshold boundary,
 rounding, conservation across 200 random trips), logger signing
 (valid signature, tampered temperature, wrong key, replay, out-of-order
 hour, non-60-minute batch, wrong trip), an end-to-end signed trip, wiring
@@ -92,12 +102,12 @@ funding, settlement and payout incl. 100 random trips).
 | Slice math engine (`src/slices.js`) | Real, unit-tested, same code runs in the UI |
 | Playable scene, ledger, receipt | Real frontend, wired live (below) with honest local fallback |
 | Temperature logger | Simulator device, labelled in the UI, but signing is real Ed25519 over the canonical batch form, now wired into the scene: the browser seals a logger key at trip creation and signs each hour; the contract verifies on-chain |
-| Stellar / Soroban settlement | Real on testnet and wired into the UI. Contract `CDABYUQIVQ2RG6PJ3Z7S66DOVXHX3U26UKVX4U6F5NXS2O4IRWQXKGWN`. Scripted trip (7 XLM driver, 1 XLM refunded) plus a full trip driven through the browser UI (trip #2, cooling switched off mid-trip, 4.5 XLM driver / 3.5 XLM refunded, `get_trip` read-back Settled). Hashes in `docs/testnet-proof.md`. Live proof panel links every hour to the explorer |
+| Stellar / Soroban settlement | Real on testnet and wired into the UI. Product contract v2 `CBOLAJ6A72MWMI7G4CGFBKQYTHXI6DVUQ3OXQU2N7X7IWNEZYXI5SM6Y` (dwell + dispute, Circle testnet USDC); showcase still runs v1 `CDABYUQIVQ2RG6PJ3Z7S66DOVXHX3U26UKVX4U6F5NXS2O4IRWQXKGWN`. Scripted trip (7 XLM driver, 1 XLM refunded) plus a full trip driven through the browser UI (trip #2, cooling switched off mid-trip, 4.5 XLM driver / 3.5 XLM refunded, `get_trip` read-back Settled). Hashes in `docs/testnet-proof.md`. Live proof panel links every hour to the explorer |
 | Keys / money | Throwaway testnet keys generated in the browser per run, friendbot-funded. Testnet XLM only, never mainnet, never user keys |
 | Product app (`app.html`) | Real frontend on the same contract: driver board, invite/accept/reject/expire assignment, wallet funding with fee breakdown and insufficient-balance top-up, escrow lock, logger seal gate, hourly simulator settlement, driver payout wallet with withdraw, cancel before start, proof rows, receipt, same-device history. Live-verified 14 Dec 2026 through the new flow: trip #4 invited, accepted, funded, sealed, warm hour refunded, settled (driver 2 XLM, refund 1 XLM), withdrawn; trip #5 topped up a shortfall, funded, cancelled with full refund read-back. Zero console errors, zero overflow at 360/390/430/desktop |
 | Demo drivers, wallet top-up, bank cash-out | Simulated and labelled: seeded board drivers, anchor top-up and payout legs with references. Escrow lock and slices are real testnet transactions |
 | Trip code / history | Same-device only until a backend exists. The code carries public terms and a typo check, never secret keys; cross-device join is read-only. History lives in localStorage |
-| Naira / USDC anchor ramp | Simulated legs only. The fare is a labelled testnet XLM mirror; real anchor on/off-ramp is roadmap |
+| Naira-in / cedi-out anchor ramp | Simulated legs at demo rates (1500 NGN/USDC, 12.5 GHS/USDC), labelled. Escrow asset is real Circle USDC on Stellar testnet, bought by path payment; no anchor partnership exists yet. See `docs/usdc-testnet-evidence.md` and `docs/framing-decision.md` |
 
 ## Architecture
 
@@ -109,6 +119,7 @@ funding, settlement and payout incl. 100 random trips).
   driver view, logger simulator, proof and receipt, same-device history.
 - `src/product.js` — pure product logic (validation, trip code, preview,
   history aggregation), unit-tested, same code in browser and Node.
+- `src/crossborder.js` — corridors, simulated FX, quote/conservation, activity events, logger health, dispute window, both-side receipts. Unit-tested.
 - `src/flow.js` — pure product flow: demo driver board, funding quote and
   wallet, assignment state machine, start gate, driver payout,
   conservation checks. Unit-tested, same code in browser and Node.
@@ -139,5 +150,6 @@ funding, settlement and payout incl. 100 random trips).
 5. ~~Product flow gaps: funding wallet, driver board, assignment
    accept/reject/expire, seal gate, driver payout.~~ Built and
    live-verified 14 Dec 2026 (trips #4 and #5 on testnet).
-6. UI polish pass (motion, videography framing for the demo).
-7. 60-second demo video and DoraHacks submission package.
+6. ~~Full product depth on first scaffold: cross-border logic, USDC escrow, border dwell, dispute, silent logger, activity, receipts both sides.~~ Done 15 Dec 2026, live product trip on contract v2. Premium UI rebuild is parked by Muhammed's decision, debate later.
+7. UI polish pass (motion, videography framing for the demo).
+8. 60-second demo video and DoraHacks submission package.

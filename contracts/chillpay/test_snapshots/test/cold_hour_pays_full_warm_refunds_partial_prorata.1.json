@@ -80,6 +80,12 @@
                 },
                 {
                   "u32": 2500
+                },
+                {
+                  "bytes": "66be7e332c7a453332bd9d0a7f7db055f5c5ef1a06ada66d98b39fb6810c473a"
+                },
+                {
+                  "u32": 120
                 }
               ]
             }
@@ -189,6 +195,26 @@
                 "map": [
                   {
                     "key": {
+                      "symbol": "border_pubkey"
+                    },
+                    "val": {
+                      "bytes": "66be7e332c7a453332bd9d0a7f7db055f5c5ef1a06ada66d98b39fb6810c473a"
+                    }
+                  },
+                  {
+                    "key": {
+                      "symbol": "dispute_state"
+                    },
+                    "val": {
+                      "vec": [
+                        {
+                          "symbol": "None"
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "key": {
                       "symbol": "driver"
                     },
                     "val": {
@@ -201,6 +227,14 @@
                     },
                     "val": {
                       "i128": "35000"
+                    }
+                  },
+                  {
+                    "key": {
+                      "symbol": "dwell_used_minutes"
+                    },
+                    "val": {
+                      "u32": 0
                     }
                   },
                   {
@@ -237,6 +271,22 @@
                   },
                   {
                     "key": {
+                      "symbol": "last_activity_ledger"
+                    },
+                    "val": {
+                      "u32": 0
+                    }
+                  },
+                  {
+                    "key": {
+                      "symbol": "last_activity_timestamp"
+                    },
+                    "val": {
+                      "u64": "0"
+                    }
+                  },
+                  {
+                    "key": {
                       "symbol": "last_seq"
                     },
                     "val": {
@@ -249,6 +299,14 @@
                     },
                     "val": {
                       "bytes": "ea4a6c63e29c520abef5507b132ec5f9954776aebebe7b92421eea691446d22c"
+                    }
+                  },
+                  {
+                    "key": {
+                      "symbol": "max_dwell_minutes"
+                    },
+                    "val": {
+                      "u32": 120
                     }
                   },
                   {

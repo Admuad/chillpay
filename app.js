@@ -264,7 +264,7 @@
 
   function invoke(sdk, server, method, args, signer) {
     return server.getAccount(signer.publicKey()).then(function (account) {
-      var contract = new sdk.Contract(W.CONTRACT_ID);
+      var contract = new sdk.Contract(W.SHOWCASE_CONTRACT_ID);
       var tx = new sdk.TransactionBuilder(account, {
         fee: sdk.BASE_FEE, networkPassphrase: sdk.Networks.TESTNET
       }).addOperation(contract.call(method, ...args)).setTimeout(120).build();
@@ -355,7 +355,7 @@
   function readBackTrip() {
     var sdk = live.sdk;
     return live.server.getAccount(live.trader.publicKey()).then(function (account) {
-      var contract = new sdk.Contract(W.CONTRACT_ID);
+      var contract = new sdk.Contract(W.SHOWCASE_CONTRACT_ID);
       var tx = new sdk.TransactionBuilder(account, {
         fee: sdk.BASE_FEE, networkPassphrase: sdk.Networks.TESTNET
       }).addOperation(contract.call('get_trip', sdk.nativeToScVal(BigInt(live.tripId), { type: 'u64' })))

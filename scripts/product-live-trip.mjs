@@ -44,7 +44,7 @@ await page.route('http://127.0.0.1:4175/**', async (route) => {
     await route.fulfill({ body, contentType: types[extname(path)] || 'application/octet-stream' });
   } catch { await route.fulfill({ status: 404, body: '' }); }
 });
-for (const pattern of ['https://friendbot.stellar.org/**', 'https://soroban-testnet.stellar.org/**']) {
+for (const pattern of ['https://friendbot.stellar.org/**', 'https://soroban-testnet.stellar.org/**', 'https://horizon-testnet.stellar.org/**']) {
   await page.route(pattern, async (route) => {
     const req = route.request();
     try {
@@ -190,10 +190,23 @@ const joinCheck = await page.evaluate(() => ({
   driverMeta: document.getElementById('driverMeta').textContent.replace(/\s+/g, ' ').trim()
 }));
 
-// Hour 1 warm (cooling off) refunds, then cooling on and run the rest.
+// Hour 1 warm (cooling off) refunds. Hour 2 warm at the border: dwell
+// attestation forgives it and the slice pays the driver. Then a dispute
+// pauses settlement on-chain, trader resolves, cooling on, run the rest.
 await page.click('#coolingBtn');
 await page.click('#submitHourBtn');
 s = await waitFor('hour 1 settled', (x) => x.trips[0].settled.length === 1);
+await page.click('#dwellBtn');
+await page.click('#submitHourBtn');
+s = await waitFor('hour 2 dwell settled', (x) => x.trips[0].settled.length === 2);
+const dwellCheck = await page.evaluate(() => ({
+  row: window.__chillpayProduct.summary().trips[0].settled[1],
+  activity: document.getElementById('activityFeed').textContent.replace(/\s+/g, ' ').trim().slice(0, 400)
+}));
+await page.click('#disputeBtn');
+s = await waitFor('dispute open', (x) => x.trips[0].disputeOpen === true);
+await page.click('#resolveBtn');
+s = await waitFor('dispute resolved', (x) => x.trips[0].disputeOpen === false);
 await page.click('#coolingBtn');
 await page.click('#runRestBtn');
 s = await waitFor('trip settled with read-back',
@@ -252,7 +265,7 @@ s = await waitFor('second trip cancelled with read-back',
   (x) => x.activeStatus === 'cancelled' && x.trips[0].readBack);
 
 console.log('PRODUCT_JSON_START');
-console.log(JSON.stringify({ validation, preview, inviteCheck, fundingCheck, sealGate,
+console.log(JSON.stringify({ validation, preview, inviteCheck, fundingCheck, sealGate, dwellCheck,
   joinCheck, payoutCheck, withdrawCheck, historyCheck, shortfallCheck, overflow,
   consoleErrors: errors, trips: s.trips }, null, 2));
 console.log('PRODUCT_JSON_END');

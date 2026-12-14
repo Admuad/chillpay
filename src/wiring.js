@@ -9,7 +9,11 @@
 })(typeof self !== 'undefined' ? self : this, function () {
   'use strict';
 
-  var CONTRACT_ID = 'CDABYUQIVQ2RG6PJ3Z7S66DOVXHX3U26UKVX4U6F5NXS2O4IRWQXKGWN';
+  var CONTRACT_ID = 'CBOLAJ6A72MWMI7G4CGFBKQYTHXI6DVUQ3OXQU2N7X7IWNEZYXI5SM6Y'; // v2: dwell + dispute
+  var SHOWCASE_CONTRACT_ID = 'CDABYUQIVQ2RG6PJ3Z7S66DOVXHX3U26UKVX4U6F5NXS2O4IRWQXKGWN'; // v1 showcase
+  var USDC_ISSUER = 'GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5'; // Circle, testnet
+  var USDC_SAC = 'CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA';
+  var HORIZON_URL = 'https://horizon-testnet.stellar.org';
   var RPC_URL = 'https://soroban-testnet.stellar.org';
   var FRIENDBOT_URL = 'https://friendbot.stellar.org';
   var EXPLORER_BASE = 'https://stellar.expert/explorer/testnet';
@@ -40,6 +44,13 @@
     });
   }
 
+  function dwellCanonical(tripId, hour, dwellMinutes) {
+    return 'chillpay-dwell/v1|' + tripId + '|' + hour + '|' + dwellMinutes;
+  }
+  function formatUsdc(baseUnits) {
+    var n = Number(baseUnits) / 10000000;
+    return (Number.isInteger(n) ? String(n) : n.toFixed(7).replace(/0+$/, '').replace(/\.$/, '')) + ' USDC';
+  }
   function explorerTxUrl(hash) {
     if (!/^[0-9a-f]{64}$/i.test(hash || '')) throw new Error('tx hash must be 64 hex chars');
     return EXPLORER_BASE + '/tx/' + hash.toLowerCase();
@@ -141,11 +152,14 @@
   }
 
   return {
-    CONTRACT_ID: CONTRACT_ID, RPC_URL: RPC_URL, FRIENDBOT_URL: FRIENDBOT_URL,
+    CONTRACT_ID: CONTRACT_ID, SHOWCASE_CONTRACT_ID: SHOWCASE_CONTRACT_ID,
+    USDC_ISSUER: USDC_ISSUER, USDC_SAC: USDC_SAC, HORIZON_URL: HORIZON_URL,
+    RPC_URL: RPC_URL, FRIENDBOT_URL: FRIENDBOT_URL,
     EXPLORER_BASE: EXPLORER_BASE, TOTAL_STROOPS: TOTAL_STROOPS, HOURS: HOURS,
     canonicalBatch: canonicalBatch, toContractReadings: toContractReadings,
     explorerTxUrl: explorerTxUrl, explorerContractUrl: explorerContractUrl,
     explorerAccountUrl: explorerAccountUrl, shortHash: shortHash, shortAddr: shortAddr,
-    formatXlm: formatXlm, initialProof: initialProof, reduceProof: reduceProof
+    formatXlm: formatXlm, formatUsdc: formatUsdc, dwellCanonical: dwellCanonical,
+    initialProof: initialProof, reduceProof: reduceProof
   };
 });

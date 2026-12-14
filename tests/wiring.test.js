@@ -80,3 +80,10 @@ test('proof state machine: partial failure keeps confirmed, marks rest local', (
   s = wiring.reduceProof(s, { type: 'done' });
   assert.strictEqual(s.phase, 'partial');
 });
+
+test('dwell canonical form matches contract v2 and USDC formatting', () => {
+  assert.strictEqual(wiring.dwellCanonical(3, 5, 45), 'chillpay-dwell/v1|3|5|45');
+  assert.strictEqual(wiring.formatUsdc(533333333), '53.3333333 USDC');
+  assert.strictEqual(wiring.USDC_SAC, 'CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA');
+  assert.notStrictEqual(wiring.CONTRACT_ID, wiring.SHOWCASE_CONTRACT_ID);
+});

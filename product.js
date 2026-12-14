@@ -10,6 +10,7 @@
   var W = window.ChillPayWiring;
   var P = window.ChillPayProduct;
   var F = window.ChillPayFlow;
+  var X = window.ChillPayCrossBorder;
   var STORE_KEY = 'chillpay.trips.v1';
   var WALLET_KEY = 'chillpay.wallet.v1';
 
@@ -26,6 +27,8 @@
   var wallet = loadWallet();
   var active = null;      // trip record shown in the workspace
   var cooling = true;
+  var dwellNextHour = false;
+  var readOnlyTimer = null;
   var busy = false;
   var submitAttempted = false;
   var selectedDriverId = 'ibrahim'; // demo board pick, changeable
@@ -79,6 +82,26 @@
     if (!trip.readOnly) { trips = P.upsertTrip(trips, trip); saveTrips(); }
     active = trip;
   }
+  function logActivity(trip, kind, meta) {
+    try {
+      var map = { invited: 'invite', accepted: 'accept', rejected: 'reject', expired: 'expire',
+        funded: 'fund', sealed: 'seal', cancelled: 'cancel', completed: 'complete',
+        'dispute-opened': 'dispute', 'dispute-resolved': 'dispute', 'logger-silent': 'silent' };
+      var ev = X.makeEvent(map[kind] || kind, trip,
+        Object.assign({ at: new Date().toISOString() }, meta || {}));
+      trip.activity = X.sortEvents((trip.activity || []).concat([ev]), 'desc').slice(0, 60);
+    } catch (e) { /* activity never blocks money movement */ }
+  }
+  function quoteFor(trip) {
+    try { return X.quote(trip.fareNaira, trip.hours, trip.corridorId || 'lagos-accra'); }
+    catch (e) { return null; }
+  }
+  function cedisFor(trip, baseUnits) {
+    var q = quoteFor(trip);
+    if (!q || !trip.totalStroops) return '';
+    var micro = Math.round(Number(baseUnits) / 10);
+    return X.formatDriverMinor(X.usdcMicroToDriverMinor(micro, q.corridorId), q.corridorId);
+  }
 
   /* ---------- views ---------- */
   var segs = Array.prototype.slice.call(document.querySelectorAll('.seg'));
@@ -102,13 +125,13 @@
   var form = $('tripForm');
   function readForm() {
     var data = {};
-    ['traderName', 'driverName', 'from', 'to', 'cargo', 'thresholdC', 'hours', 'fareNaira', 'graceMinutes']
+    ['traderName', 'driverName', 'from', 'to', 'cargo', 'thresholdC', 'hours', 'fareNaira', 'graceMinutes', 'corridorId']
       .forEach(function (k) { data[k] = form.elements[k].value; });
     return data;
   }
   function paintErrors(errors) {
     Object.keys(errors || {}).length; // no-op keeps shape obvious
-    ['traderName', 'driverName', 'from', 'to', 'cargo', 'thresholdC', 'hours', 'fareNaira', 'graceMinutes']
+    ['traderName', 'driverName', 'from', 'to', 'cargo', 'thresholdC', 'hours', 'fareNaira', 'graceMinutes', 'corridorId']
       .forEach(function (k) {
         var slot = form.querySelector('[data-error="' + k + '"]');
         var msg = (errors && errors[k]) || '';
@@ -127,8 +150,8 @@
       return checked;
     }
     var v = checked.value;
-    $('mirrorNote').textContent = 'Testnet mirror: ' + naira(v.fareNaira) + ' locks as ' +
-      W.formatXlm(v.totalStroops) + ' of testnet XLM (1 XLM per ₦10,000). Testnet only, not a price quote.';
+    var q = X.quote(v.fareNaira, v.hours, v.corridorId);
+    $('mirrorNote').textContent = q.lines.join(' ');
     renderDriverChoice(v);
     $('previewSummary').textContent = v.from + ' to ' + v.to + ' · ' + v.hours + ' hours · limit ' +
       v.thresholdC + '°C · ' + v.graceMinutes + ' warm minutes of grace per hour.';
@@ -136,10 +159,17 @@
       return '<li class="preview-slice" style="animation-delay:' + (i * 45) + 'ms">' +
         '<span class="hr">HOUR ' + (s.hour + 1) + '</span>' +
         '<span class="amt">' + naira(s.naira) + '</span>' +
-        '<span class="xlm">' + W.formatXlm(s.stroops) + ' testnet</span></li>';
+        '<span class="xlm">' + W.formatUsdc(s.stroops) + ' escrow · driver earns ' +
+        X.formatDriverMinor(X.usdcMicroToDriverMinor(Math.round(s.stroops / 10), v.corridorId), v.corridorId) +
+        '</span></li>';
     }).join('');
     return checked;
   }
+  $('corridorSelect').addEventListener('change', function () {
+    var c = X.corridorById($('corridorSelect').value);
+    if (c) { form.elements.from.value = c.from; form.elements.to.value = c.to; }
+    renderPreview();
+  });
   form.addEventListener('input', renderPreview);
   form.addEventListener('change', renderPreview);
 
@@ -165,6 +195,8 @@
     trip = F.inviteDriver(trip,
       fromBoard ? picked : { id: null, name: checked.value.driverName },
       { source: fromBoard ? 'board' : 'code' });
+    trip.activity = [];
+    logActivity(trip, 'invited', {});
     persist(trip);
     statusLine('createStatus', 'Trip created. ' + trip.driverName + ' is invited' +
       (fromBoard ? ' from the driver board. ' : ' by trip code. ') +
@@ -229,6 +261,29 @@
       return { hash: out.hash, value: out.res.returnValue ? sdk.scValToNative(out.res.returnValue) : null };
     });
   }
+  // Classic ops (changeTrust, path payment) submit via Horizon; Soroban RPC
+  // prepareTransaction rejects them as unsupported operation types.
+  function classicTx(sdk, ops, signer) {
+    var server = new sdk.rpc.Server(W.RPC_URL);
+    return server.getAccount(signer.publicKey()).then(function (account) {
+      var b = new sdk.TransactionBuilder(account, {
+        fee: sdk.BASE_FEE, networkPassphrase: sdk.Networks.TESTNET
+      });
+      ops.forEach(function (op) { b.addOperation(op); });
+      var tx = b.setTimeout(120).build();
+      tx.sign(signer);
+      return fetch(W.HORIZON_URL + '/transactions', {
+        method: 'POST',
+        headers: { 'content-type': 'application/x-www-form-urlencoded' },
+        body: 'tx=' + encodeURIComponent(tx.toEnvelope().toXDR('base64'))
+      });
+    }).then(function (r) {
+      return r.json().then(function (j) {
+        if (!r.ok) throw new Error('Horizon rejected transaction (' + r.status + ')');
+        return { hash: j.hash };
+      });
+    });
+  }
   function bytesToHex(bytes) {
     return Array.prototype.map.call(bytes, function (b) {
       return ('0' + b.toString(16)).slice(-2);
@@ -238,6 +293,7 @@
     busy = on;
     $('createBtn').disabled = on;
     renderWorkspaceButtons();
+    if (active) renderBorder(active);
   }
   function statusLine(id, text, isError) {
     var el = $(id);
@@ -264,36 +320,72 @@
       var trader = sdk.Keypair.random();
       var driver = sdk.Keypair.random();
       var logger = sdk.Keypair.random();
+      var border = sdk.Keypair.random(); // border authority simulator, labelled
       trip.traderAddr = trader.publicKey();
       trip.driverAddr = driver.publicKey();
       trip.loggerPubkeyHex = bytesToHex(logger.rawPublicKey());
+      trip.borderPubkeyHex = bytesToHex(border.rawPublicKey());
+      trip.contractId = W.CONTRACT_ID;
       // Throwaway testnet secrets, kept only in this browser so the trip can
       // settle, cancel and reopen here. Never real keys, never in the code.
-      trip.secrets = { trader: trader.secret(), driver: driver.secret(), logger: logger.secret() };
+      trip.secrets = { trader: trader.secret(), driver: driver.secret(),
+        logger: logger.secret(), border: border.secret() };
       persist(trip);
+      var usdc = new sdk.Asset('USDC', W.USDC_ISSUER);
+      var usdcAmount = (trip.totalStroops / 10000000).toFixed(7);
       statusLine('fundingStatus', 'Funding throwaway keys from friendbot...');
       return Promise.all([fundFromFriendbot(trader.publicKey()), fundFromFriendbot(driver.publicKey())])
         .then(function () {
-          statusLine('fundingStatus', 'Locking ' + W.formatXlm(trip.totalStroops) +
-            ' testnet XLM in the contract and sealing logger ' +
+          statusLine('fundingStatus', 'Opening USDC trustlines for trader and driver...');
+          return classicTx(sdk, [sdk.Operation.changeTrust({ asset: usdc })], trader)
+            .then(function (t) {
+              trip.trustlineTraderTx = t.hash;
+              return classicTx(sdk, [sdk.Operation.changeTrust({ asset: usdc })], driver);
+            }).then(function (t) { trip.trustlineDriverTx = t.hash; });
+        })
+        .then(function () {
+          statusLine('fundingStatus', 'Buying ' + W.formatUsdc(trip.totalStroops) +
+            ' testnet USDC with testnet XLM by path payment (simulated anchor leg)...');
+          var url = W.HORIZON_URL + '/paths/strict-receive?destination_asset_type=credit_alphanum4' +
+            '&destination_asset_code=USDC&destination_asset_issuer=' + W.USDC_ISSUER +
+            '&destination_amount=' + usdcAmount + '&source_assets=native';
+          return fetch(url).then(function (r) { return r.json(); }).then(function (j) {
+            var rec = j && j._embedded && j._embedded.records[0];
+            if (!rec) throw new Error('no testnet USDC path liquidity right now');
+            var sendMax = (Number(rec.source_amount) * 1.05).toFixed(7);
+            return classicTx(sdk, [sdk.Operation.pathPaymentStrictReceive({
+              sendAsset: sdk.Asset.native(), sendMax: sendMax,
+              destination: trader.publicKey(), destAsset: usdc, destAmount: usdcAmount,
+              path: (rec.path || []).map(function (p) {
+                return p.asset_type === 'native' ? sdk.Asset.native()
+                  : new sdk.Asset(p.asset_code, p.asset_issuer);
+              })
+            })], trader);
+          }).then(function (buy) { trip.buyUsdcTx = buy.hash; });
+        })
+        .then(function () {
+          statusLine('fundingStatus', 'Locking ' + W.formatUsdc(trip.totalStroops) +
+            ' in the contract and sealing logger ' +
             P.loggerFingerprint(trip.loggerPubkeyHex) + '...');
           var addr = function (a) { return sdk.Address.fromString(a).toScVal(); };
-          var nativeSac = sdk.Asset.native().contractId(sdk.Networks.TESTNET);
           return invoke(sdk, server, 'create_trip', [
             addr(trader.publicKey()),
             addr(driver.publicKey()),
             sdk.xdr.ScVal.scvBytes(logger.rawPublicKey()),
-            addr(nativeSac),
+            addr(W.USDC_SAC),
             sdk.nativeToScVal(BigInt(trip.totalStroops), { type: 'i128' }),
             sdk.nativeToScVal(trip.hours, { type: 'u32' }),
             sdk.nativeToScVal(trip.thresholdCx10, { type: 'i32' }),
-            sdk.nativeToScVal(trip.graceBps, { type: 'u32' })
+            sdk.nativeToScVal(trip.graceBps, { type: 'u32' }),
+            sdk.xdr.ScVal.scvBytes(border.rawPublicKey()),
+            sdk.nativeToScVal(720, { type: 'u32' })
           ], trader);
         })
         .then(function (create) {
           trip.onchainTripId = Number(create.value);
           trip.createTx = create.hash;
           trip.error = null;
+          trip.lastReadingAt = Date.now();
           var debit = F.debitForLock(wallet, trip.fareNaira,
             { tripLocalId: trip.localId, at: new Date().toISOString() });
           wallet = debit.wallet; saveWallet();
@@ -301,6 +393,7 @@
             totalDebitNaira: debit.quote.totalDebitNaira, status: 'funded',
             fundedAt: new Date().toISOString() };
           trip = F.markAssigned(trip);
+          logActivity(trip, 'funded', { tx: create.hash });
           persist(trip);
           statusLine('fundingStatus', 'Escrow funded. Trip #' + trip.onchainTripId +
             ' is live on Stellar testnet and ' + trip.driverName + ' is assigned. ' +
@@ -323,7 +416,9 @@
         sdk: sdk,
         server: new sdk.rpc.Server(W.RPC_URL),
         trader: sdk.Keypair.fromSecret(trip.secrets.trader),
-        logger: sdk.Keypair.fromSecret(trip.secrets.logger)
+        driver: trip.secrets.driver ? sdk.Keypair.fromSecret(trip.secrets.driver) : null,
+        logger: sdk.Keypair.fromSecret(trip.secrets.logger),
+        border: trip.secrets.border ? sdk.Keypair.fromSecret(trip.secrets.border) : null
       };
     });
   }
@@ -331,6 +426,10 @@
   function submitHour() {
     var trip = active;
     if (!trip || busy || trip.readOnly || !trip.secrets) return Promise.resolve(false);
+    if (trip.disputeOpen) {
+      statusLine('loggerStatus', 'Dispute open: settlement is paused on-chain until the trader resolves it.', true);
+      return Promise.resolve(false);
+    }
     if (!F.canStart(trip)) {
       statusLine('loggerStatus', F.startBlockers(trip)[0] || 'Trip cannot start yet.', true);
       return Promise.resolve(false);
@@ -346,6 +445,11 @@
       var contractReadings = W.toContractReadings(readings);
       var batch = { tripId: String(trip.onchainTripId), hour: hour, seq: hour, readings: contractReadings };
       var signature = ctx.logger.sign(new TextEncoder().encode(W.canonicalBatch(batch)));
+      var dwell = dwellNextHour ? 60 : 0;
+      var borderSig = dwell > 0 && ctx.border
+        ? ctx.border.sign(new TextEncoder().encode(
+            W.dwellCanonical(trip.onchainTripId, hour, dwell)))
+        : new Uint8Array(64);
       var readingVal = function (r) {
         return sdk.xdr.ScVal.scvMap([
           new sdk.xdr.ScMapEntry({ key: sdk.xdr.ScVal.scvSymbol('minutes'), val: sdk.nativeToScVal(r.minutes, { type: 'u32' }) }),
@@ -357,7 +461,9 @@
         sdk.nativeToScVal(hour, { type: 'u32' }),
         sdk.nativeToScVal(BigInt(batch.seq), { type: 'u64' }),
         sdk.xdr.ScVal.scvVec(contractReadings.map(readingVal)),
-        sdk.xdr.ScVal.scvBytes(signature)
+        sdk.xdr.ScVal.scvBytes(signature),
+        sdk.nativeToScVal(dwell, { type: 'u32' }),
+        sdk.xdr.ScVal.scvBytes(borderSig)
       ], ctx.trader);
     }).then(function (out) {
       var paid = Number(out.value[0]);
@@ -366,16 +472,25 @@
         hour: hour,
         verdict: refunded === 0 ? 'cold' : (paid === 0 ? 'warm' : 'partial'),
         tx: out.hash, driverPaidStroops: paid, traderRefundedStroops: refunded,
-        cooling: cooling, readings: readings
+        cooling: cooling, readings: readings, dwellMinutes: dwellNextHour ? 60 : 0,
+        at: new Date().toISOString()
       });
+      trip.lastReadingAt = Date.now();
+      if (dwellNextHour) logActivity(trip, 'dwell', { hour: hour, tx: out.hash });
+      logActivity(trip, refunded > 0 && paid === 0 ? 'warm-refund' : 'hour-settled',
+        { hour: hour, tx: out.hash });
+      dwellNextHour = false;
       if (trip.settled.length >= trip.hours) {
         trip = F.transition(trip, 'settled');
+        trip.settledAt = new Date().toISOString();
+        logActivity(trip, 'completed', {});
       } else if (trip.flowState === 'assigned') {
         trip = F.transition(trip, 'in-transit');
       }
       persist(trip);
       statusLine('loggerStatus', 'Hour ' + (hour + 1) + ' settled on testnet: driver +' +
-        W.formatXlm(paid) + ', trader refunded ' + W.formatXlm(refunded) + '.');
+        W.formatUsdc(paid) + ' (' + cedisFor(trip, paid) + '), trader refunded ' +
+        W.formatUsdc(refunded) + '.');
       openWorkspace(trip, false);
       if (trip.status === 'settled') return readBack(trip).then(function () { return true; });
       return true;
@@ -391,7 +506,7 @@
     return loadSdk().then(function (sdk) {
       var server = new sdk.rpc.Server(W.RPC_URL);
       return server.getAccount(trip.traderAddr).then(function (account) {
-        var contract = new sdk.Contract(W.CONTRACT_ID);
+        var contract = new sdk.Contract(trip.contractId || W.CONTRACT_ID);
         var tx = new sdk.TransactionBuilder(account, {
           fee: sdk.BASE_FEE, networkPassphrase: sdk.Networks.TESTNET
         }).addOperation(contract.call('get_trip', sdk.nativeToScVal(BigInt(trip.onchainTripId), { type: 'u64' })))
@@ -404,8 +519,12 @@
           status: String(Array.isArray(v.status) ? v.status[0] : v.status),
           driverPaidStroops: Number(v.driver_paid),
           traderRefundedStroops: Number(v.trader_refunded),
-          settledHours: Number(v.settled_hours)
+          settledHours: Number(v.settled_hours),
+          dwellUsedMinutes: v.dwell_used_minutes != null ? Number(v.dwell_used_minutes) : null,
+          disputeState: v.dispute_state ? String(Array.isArray(v.dispute_state) ? v.dispute_state[0] : v.dispute_state) : null,
+          lastActivityTimestamp: v.last_activity_timestamp != null ? Number(v.last_activity_timestamp) : null
         };
+        if (trip.readBack.disputeState) trip.disputeOpen = trip.readBack.disputeState === 'Open';
         persist(trip);
         openWorkspace(trip, false);
       });
@@ -438,7 +557,8 @@
         { tripLocalId: trip.localId, at: new Date().toISOString() });
       saveWallet();
       persist(trip);
-      statusLine('wsStatus', 'Cancelled. ' + W.formatXlm(trip.totalStroops) + ' testnet XLM returned to the trader.');
+      logActivity(trip, 'cancelled', { tx: out.hash });
+      statusLine('wsStatus', 'Cancelled. ' + W.formatUsdc(trip.totalStroops) + ' testnet USDC returned to the trader.');
       openWorkspace(trip, false);
       return readBack(trip);
     }).catch(function (err) {
@@ -516,7 +636,7 @@
     $('wsLocked').textContent = trip.onchainTripId == null ? naira(trip.fareNaira)
       : naira(P.stroopsToNaira(totals.lockedStroops, trip.fareNaira, trip.totalStroops));
     $('wsEarnedLabel').textContent = trip.driverName + ' earned';
-    $('wsEarned').textContent = naira(P.stroopsToNaira(totals.driverPaidStroops, trip.fareNaira, trip.totalStroops));
+    $('wsEarned').textContent = cedisFor(trip, totals.driverPaidStroops) || naira(P.stroopsToNaira(totals.driverPaidStroops, trip.fareNaira, trip.totalStroops));
     $('wsRefunded').textContent = naira(P.stroopsToNaira(totals.traderRefundedStroops, trip.fareNaira, trip.totalStroops));
 
     var preview = P.previewSlices(trip);
@@ -533,18 +653,22 @@
 
     var seal = trip.loggerPubkeyHex ? P.loggerFingerprint(trip.loggerPubkeyHex) : 'seals at locking';
     $('driverMeta').innerHTML =
-      metaRow(trip.onchainTripId == null ? 'Fare to lock' : 'Locked fare', naira(trip.fareNaira) + ' (' + W.formatXlm(trip.totalStroops) + ' testnet)') +
+      metaRow(trip.onchainTripId == null ? 'Fare to lock' : 'Locked fare', naira(trip.fareNaira) + ' (' + W.formatUsdc(trip.totalStroops) + ' testnet)') +
       metaRow('Route', esc(trip.from) + ' to ' + esc(trip.to)) +
       metaRow('Hours', trip.hours + ' · ' + totals.settledHours + ' settled') +
       metaRow('Temperature limit', trip.thresholdC + '°C') +
       metaRow('Sealed logger ID', esc(seal)) +
-      metaRow('Earned so far', W.formatXlm(totals.driverPaidStroops) + ' testnet');
+      metaRow('Earned so far', W.formatUsdc(totals.driverPaidStroops) + ' testnet');
     $('wsCode').value = P.encodeTripCode(trip);
 
+    var contractId = trip.contractId || W.CONTRACT_ID;
     var rows = metaRow('Contract',
-      '<a href="' + W.explorerContractUrl(W.CONTRACT_ID) + '" target="_blank" rel="noopener">' +
-      W.shortAddr(W.CONTRACT_ID) + '</a>');
+      '<a href="' + W.explorerContractUrl(contractId) + '" target="_blank" rel="noopener">' +
+      W.shortAddr(contractId) + '</a>') +
+      metaRow('Escrow asset', 'Circle USDC on Stellar testnet, issuer ' + W.shortAddr(W.USDC_ISSUER) +
+        ' (no financial value)');
     if (trip.onchainTripId != null) rows += metaRow('Trip', '#' + trip.onchainTripId);
+    if (trip.buyUsdcTx) rows += metaRow('Buy USDC tx', txLink(trip.buyUsdcTx));
     if (trip.createTx) rows += metaRow('Lock tx', txLink(trip.createTx));
     if (trip.cancelTx) rows += metaRow('Cancel tx', txLink(trip.cancelTx));
     if (trip.traderAddr) rows += metaRow('Trader key',
@@ -561,8 +685,8 @@
     $('proofHours').innerHTML = preview.map(function (s, i) {
       var row = trip.settled[i];
       var right = row
-        ? '<span class="ph-what">driver +' + W.formatXlm(row.driverPaidStroops) +
-          ' · refund ' + W.formatXlm(row.traderRefundedStroops) + '</span>' + txLink(row.tx)
+        ? '<span class="ph-what">driver +' + W.formatUsdc(row.driverPaidStroops) +
+          ' · refund ' + W.formatUsdc(row.traderRefundedStroops) + '</span>' + txLink(row.tx)
         : '<span class="ph-waiting">' + (trip.onchainTripId == null ? 'not locked' : 'waiting') + '</span>';
       return '<li class="proof-hour ' + (row ? 'confirmed' : '') + '"><span class="ph-hr">HOUR ' +
         (i + 1) + '</span>' + right + '</li>';
@@ -570,14 +694,30 @@
     if (trip.readBack) {
       $('readBack').hidden = false;
       $('readBack').textContent = 'Contract read-back (get_trip): status ' + trip.readBack.status +
-        ', driver paid ' + W.formatXlm(trip.readBack.driverPaidStroops) +
-        ', trader refunded ' + W.formatXlm(trip.readBack.traderRefundedStroops) +
-        ', ' + trip.readBack.settledHours + ' of ' + trip.hours + ' hours settled.';
+        ', driver paid ' + W.formatUsdc(trip.readBack.driverPaidStroops) +
+        ', trader refunded ' + W.formatUsdc(trip.readBack.traderRefundedStroops) +
+        ', ' + trip.readBack.settledHours + ' of ' + trip.hours + ' hours settled' +
+        (trip.readBack.dwellUsedMinutes != null ? ', border dwell used ' + trip.readBack.dwellUsedMinutes + ' minutes' : '') +
+        (trip.readBack.disputeState ? ', dispute ' + trip.readBack.disputeState.toLowerCase() : '') + '.';
     } else $('readBack').hidden = true;
 
     var done = trip.status === 'settled' || trip.status === 'cancelled';
     $('receipt').hidden = !done;
-    if (done) $('receiptText').textContent = P.receiptText(trip);
+    if (done) {
+      var rows2 = (trip.settled || []).map(function (r) {
+        return { hour: r.hour, verdict: r.verdict, dwell: (r.dwellMinutes || 0) > 0, tx: r.tx,
+          driverUsdcMicro: Math.round(r.driverPaidStroops / 10),
+          refundUsdcMicro: Math.round(r.traderRefundedStroops / 10) };
+      });
+      var tripForReceipt = Object.assign({}, trip, { settledAt: trip.settledAt || null });
+      try {
+        $('receiptText').textContent = X.traderReceipt(tripForReceipt, quoteFor(trip), rows2);
+        $('driverReceiptText').textContent = X.driverReceipt(tripForReceipt, quoteFor(trip), rows2);
+      } catch (e) {
+        $('receiptText').textContent = P.receiptText(trip);
+        $('driverReceiptText').textContent = P.receiptText(trip);
+      }
+    }
     if (trip.flowState === 'draft' && trip.error) {
       statusLine('wsStatus', 'Last funding attempt failed (' + trip.error +
         '). Wallet not charged. Retry funding makes fresh throwaway keys.', true);
@@ -588,6 +728,8 @@
       statusLine('wsStatus', blockers[0] || 'Trip is running. Each signed hour settles on testnet.');
     }
     renderStepper(trip);
+    renderActivity(trip);
+    renderBorder(trip);
     renderAssignment(trip);
     renderFunding(trip);
     renderDriverPayout(trip);
@@ -725,6 +867,7 @@
     if (reject) reject.addEventListener('click', function () { respond(false); });
     if (expire) expire.addEventListener('click', function () {
       var next = F.expireInvite(active, { now: Date.parse(active.assignment.expiresAt) + 1000 });
+      logActivity(next, 'expired', {});
       persist(next); renderInbox(); openWorkspace(next, false);
       statusLine('assignmentStatus', 'Invitation expired (simulated clock). Trip is back on the board.');
     });
@@ -732,6 +875,7 @@
   function respond(accept) {
     try {
       var next = F.respondToInvite(active, accept, {});
+      logActivity(next, accept ? 'accepted' : 'rejected', {});
       persist(next); renderInbox(); openWorkspace(next, false);
       statusLine('assignmentStatus', accept
         ? next.driverName + ' accepted. Now fund the escrow so the locked fare is visible before loading.'
@@ -773,12 +917,12 @@
     var html = moneyPath(trip);
     if (trip.onchainTripId != null) {
       html += '<dl class="proof-meta">' +
-        metaRow('Fare locked', naira(trip.fareNaira) + ' (' + W.formatXlm(trip.totalStroops) + ' testnet)') +
+        metaRow('Fare locked', naira(trip.fareNaira) + ' (' + W.formatUsdc(trip.totalStroops) + ' testnet)') +
         metaRow('Platform fee', naira(quote.feeNaira) + ' simulated, refunded on cancel before start') +
         metaRow('Total debited', naira(quote.totalDebitNaira)) +
         metaRow('Lock tx', trip.createTx ? txLink(trip.createTx) : 'pending') + '</dl>' +
         '<p class="form-note">Funding receipt: wallet debited ' + naira(quote.totalDebitNaira) +
-        ', escrow holds the fare, slices settle from there. Testnet XLM mirror, USDC anchor is roadmap.</p>';
+        ', escrow holds Circle testnet USDC, slices settle from there. Anchor legs simulated, no partnership yet.</p>';
     } else if (trip.flowState === 'accepted' || trip.flowState === 'draft') {
       var short = F.shortfall(wallet.traderBalanceNaira, trip.fareNaira);
       html += '<dl class="proof-meta">' +
@@ -794,8 +938,9 @@
       } else {
         html += '<div class="controls"><button type="button" class="btn btn-primary" ' +
           'id="confirmLockBtn">Confirm and lock ' + naira(quote.totalDebitNaira) + '</button></div>' +
-          '<p class="form-note">Confirming locks the fare in the Soroban contract as testnet XLM ' +
-          'mirror and seals the logger key. Your simulated wallet is charged only after the lock confirms.</p>';
+          '<p class="form-note">Confirming buys ' + W.formatUsdc(trip.totalStroops) +
+          ' testnet USDC by path payment, locks it in the Soroban contract and seals the logger key. ' +
+          'Your simulated naira wallet is charged only after the lock confirms.</p>';
       }
     } else {
       html += '<p class="form-note">Escrow funds after the driver accepts. Breakdown will be fare ' +
@@ -834,17 +979,17 @@
       (trip.settled || []).forEach(function (row) {
         rows.push('<li class="ledger-row"><span>' + esc(trip.from) + ' to ' + esc(trip.to) +
           ' · hour ' + (row.hour + 1) + ' ' + row.verdict + '</span><span>' +
-          (row.driverPaidStroops > 0 ? '+' + W.formatXlm(row.driverPaidStroops) : '₦0') +
+          (row.driverPaidStroops > 0 ? '+' + W.formatUsdc(row.driverPaidStroops) : '₦0') +
           (row.traderRefundedStroops > 0
-            ? ' · warm deduction ' + W.formatXlm(row.traderRefundedStroops) + ' refunded to trader' : '') +
+            ? ' · warm deduction ' + W.formatUsdc(row.traderRefundedStroops) + ' refunded to trader' : '') +
           '</span></li>');
       });
     });
     return '<dl class="proof-meta">' +
-      metaRow('Earned in slices', W.formatXlm(view.earnedStroops) + ' testnet') +
-      metaRow('Warm deductions', W.formatXlm(view.warmDeductedStroops) + ' refunded to traders') +
-      metaRow('Withdrawn', W.formatXlm(view.withdrawnStroops)) +
-      metaRow('Available to withdraw', W.formatXlm(view.availableStroops)) + '</dl>' +
+      metaRow('Earned in slices', W.formatUsdc(view.earnedStroops) + ' testnet') +
+      metaRow('Warm deductions', W.formatUsdc(view.warmDeductedStroops) + ' refunded to traders') +
+      metaRow('Withdrawn', W.formatUsdc(view.withdrawnStroops)) +
+      metaRow('Available to withdraw', W.formatUsdc(view.availableStroops)) + '</dl>' +
       (rows.length ? '<ol class="ledger-list">' + rows.join('') + '</ol>'
         : '<p class="form-note">No settled hours yet. Slices land here as cold hours settle.</p>');
   }
@@ -859,8 +1004,8 @@
       wallet = out.wallet; saveWallet();
       renderWallet();
       if (active) openWorkspace(active, false);
-      statusLine(statusId, 'Withdrawn ' + W.formatXlm(out.record.stroops) +
-        ' testnet mirror to bank (simulated anchor cash-out, ' + out.record.reference + ').');
+      statusLine(statusId, 'Withdrawn ' + W.formatUsdc(out.record.stroops) +
+        ' testnet USDC to cedis/bank (simulated anchor cash-out, ' + out.record.reference + ').');
     } catch (err) {
       statusLine(statusId, err.message, true);
     }
@@ -896,7 +1041,7 @@
       return '<div class="payout-block"><h4>' + esc(name) + '</h4>' + payoutHtml(name) +
         '<div class="controls"><button type="button" class="btn btn-primary" data-withdraw="' +
         esc(name) + '"' + (view.availableStroops > 0 ? '' : ' disabled') +
-        '>Withdraw ' + W.formatXlm(view.availableStroops) + ' to bank</button></div></div>';
+        '>Withdraw ' + W.formatUsdc(view.availableStroops) + ' to bank</button></div></div>';
     }).join('');
     Array.prototype.forEach.call($('driverPayouts').querySelectorAll('[data-withdraw]'), function (btn) {
       btn.addEventListener('click', function () {
@@ -905,7 +1050,7 @@
     });
     $('payoutHistory').innerHTML = wallet.withdrawals.length ? wallet.withdrawals.map(function (w) {
       return '<li class="ledger-row"><span>' + esc(w.driverName) + ' bank cash-out (simulated anchor) · ' +
-        esc(w.reference || '') + '</span><span>' + W.formatXlm(w.stroops) + '</span></li>';
+        esc(w.reference || '') + '</span><span>' + W.formatUsdc(w.stroops) + '</span></li>';
     }).join('') : '<li class="ledger-row"><span>No withdrawals yet.</span></li>';
   }
 
@@ -944,6 +1089,17 @@
     });
     openWorkspace(trip, true);
     readBack(trip);
+    // Cross-device live status: poll get_trip read-only every 15s. Terms
+    // come from the code, status comes from the contract, no keys needed.
+    if (readOnlyTimer) clearInterval(readOnlyTimer);
+    if (trip.onchainTripId != null) {
+      readOnlyTimer = setInterval(function () {
+        if (!active || !active.readOnly) { clearInterval(readOnlyTimer); return; }
+        readBack(active);
+      }, 15000);
+      statusLine('wsStatus', 'Read-only live status: polling the contract every 15 seconds. ' +
+        'Settling stays on the creating device until a backend exists.');
+    }
   });
 
   /* ---------- history ---------- */
@@ -956,7 +1112,7 @@
         '<span class="cold-rate">' + rate + '</span>' +
         '<p>' + r.coldHours + ' cold · ' + r.partialHours + ' partial · ' + r.warmHours +
         ' warm, across ' + r.trips + ' trip' + (r.trips === 1 ? '' : 's') + ' on this device.</p>' +
-        '<p>Earned ' + W.formatXlm(r.earnedStroops) + ' testnet so far.</p></article>';
+        '<p>Earned ' + W.formatUsdc(r.earnedStroops) + ' testnet so far.</p></article>';
     }).join('');
     $('historyEmpty').hidden = trips.length > 0;
     $('historyList').innerHTML = trips.map(function (trip, i) {
@@ -982,6 +1138,92 @@
     });
   }
 
+  /* ---------- activity, border dwell, silence, disputes ---------- */
+  function renderActivity(trip) {
+    var feed = X.sortEvents(trip.activity || [], 'desc');
+    $('activityEmpty').hidden = feed.length > 0;
+    $('activityFeed').innerHTML = feed.map(function (ev) {
+      return '<li class="ledger-row"><span><strong>' + esc(ev.title) + '</strong> ' +
+        esc(ev.text || '') + (ev.tx ? ' ' + txLink(ev.tx) : '') +
+        '</span><span>' + esc(new Date(ev.atMs || ev.at).toLocaleTimeString()) + '</span></li>';
+    }).join('');
+  }
+  function renderBorder(trip) {
+    var health = X.loggerHealth(trip.lastReadingAt || null, Date.now(), 60 * 60 * 1000);
+    var dispute = X.disputeState(trip, Date.now());
+    var dwellUsed = (trip.settled || []).reduce(function (sum, r) {
+      return sum + (r.dwellMinutes || 0); }, 0);
+    $('borderBody').innerHTML =
+      '<dl class="proof-meta">' +
+      metaRow('Border dwell', dwellUsed + ' of 720 minutes used. Warm minutes at the border ' +
+        'are forgiven with a signed border attestation (simulator device, real signing), ' +
+        'so the driver is not punished for border time.') +
+      metaRow('Logger health', esc(health.message)) +
+      metaRow('Dispute window', trip.disputeOpen
+        ? 'Dispute open. Settlement is paused on-chain until the trader resolves.'
+        : esc(dispute.reason || (dispute.open ? 'Open: either side can pause settlement.' : 'Closed.'))) +
+      '</dl>' +
+      (dwellNextHour ? '<p class="insufficient">Next hour is marked border dwell: even if the crate ' +
+        'warms at the border, that slice still pays the driver.</p>' : '');
+    $('dwellBtn').textContent = dwellNextHour
+      ? 'Border dwell ON for next hour. Tap to clear' : 'Truck at border this hour (dwell)';
+    $('dwellBtn').disabled = busy || trip.readOnly || !trip.secrets ||
+      ['assigned', 'in-transit'].indexOf(trip.flowState) === -1;
+    $('silentBtn').disabled = busy || trip.readOnly ||
+      ['assigned', 'in-transit'].indexOf(trip.flowState) === -1;
+    $('disputeBtn').hidden = !(trip.onchainTripId != null && !trip.readOnly && trip.secrets &&
+      !trip.disputeOpen && ['assigned', 'in-transit'].indexOf(trip.flowState) !== -1);
+    $('resolveBtn').hidden = !(trip.disputeOpen && !trip.readOnly && trip.secrets);
+    $('disputeBtn').disabled = busy;
+    $('resolveBtn').disabled = busy;
+  }
+  function disputeCall(method) {
+    var trip = active;
+    if (!trip || busy || !trip.secrets) return;
+    setBusy(true);
+    statusLine('borderStatus', method === 'raise_dispute'
+      ? 'Raising dispute on-chain. Settlement pauses until resolved...'
+      : 'Resolving dispute on-chain...');
+    withKeys(trip).then(function (ctx) {
+      var args = [ctx.sdk.nativeToScVal(BigInt(trip.onchainTripId), { type: 'u64' })];
+      var signer = ctx.trader;
+      if (method === 'raise_dispute') {
+        args.push(ctx.sdk.Address.fromString(ctx.driver.publicKey()).toScVal());
+        signer = ctx.driver;
+      }
+      return invoke(ctx.sdk, ctx.server, method, args, signer);
+    }).then(function (out) {
+      trip.disputeOpen = method === 'raise_dispute';
+      logActivity(trip, method === 'raise_dispute' ? 'dispute-opened' : 'dispute-resolved',
+        { tx: out.hash });
+      persist(trip);
+      statusLine('borderStatus', method === 'raise_dispute'
+        ? 'Dispute open on-chain. Hours cannot settle until the trader resolves.'
+        : 'Dispute resolved on-chain. Settlement can continue.');
+      openWorkspace(trip, false);
+    }).catch(function (err) {
+      statusLine('borderStatus', 'Dispute call failed (' +
+        String(err && err.message || err).slice(0, 140) + ').', true);
+    }).then(function () { setBusy(false); });
+  }
+  $('dwellBtn').addEventListener('click', function () {
+    dwellNextHour = !dwellNextHour;
+    if (active) openWorkspace(active, false);
+    statusLine('borderStatus', dwellNextHour
+      ? 'Border dwell marked for the next hour. Submit it warm or cold: the slice pays the driver.'
+      : 'Border dwell cleared for the next hour.');
+  });
+  $('silentBtn').addEventListener('click', function () {
+    if (!active) return;
+    active.lastReadingAt = Date.now() - 8 * 60 * 60 * 1000;
+    logActivity(active, 'logger-silent', {});
+    persist(active); openWorkspace(active, false);
+    statusLine('borderStatus', 'Logger silence simulated (8 hours, labelled). In production this ' +
+      'alerts both sides; no slice settles without a signed batch.', true);
+  });
+  $('disputeBtn').addEventListener('click', function () { disputeCall('raise_dispute'); });
+  $('resolveBtn').addEventListener('click', function () { disputeCall('resolve_dispute'); });
+
   /* ---------- workspace controls ---------- */
   $('coolingBtn').addEventListener('click', function () {
     cooling = !cooling;
@@ -1002,6 +1244,8 @@
   $('sealBtn').addEventListener('click', function () {
     if (!active || active.flowState !== 'assigned') return;
     active.sealConfirmed = true;
+    active.lastReadingAt = Date.now();
+    logActivity(active, 'sealed', {});
     persist(active); openWorkspace(active, false);
     statusLine('loggerStatus', 'Logger seal confirmed at loading. Trip can start, first hour is ready to settle.');
   });

@@ -3,6 +3,11 @@
 //! only for hours the crate stayed cold, proven by a sealed Ed25519 logger.
 //! Warm slices refund the trader automatically. Slice math mirrors
 //! src/slices.js exactly (integer minor units, grace, pro-rata, conservation).
+//!
+//! v2 adds: border-dwell forgiveness (a border authority's Ed25519
+//! attestation forgives warm minutes spent dwelling at a border, capped
+//! per trip), a dispute pause either party can raise and the trader
+//! resolves, and last-activity tracking so the UI can flag a silent logger.
 use soroban_sdk::{
     contract, contracterror, contractimpl, contracttype, symbol_short, token, Address, Bytes,
     BytesN, Env, Vec,
@@ -21,6 +26,18 @@ pub enum Error {
     BadMinutes = 7,
     AlreadyStarted = 8,
     InvalidGrace = 9,
+    /// Settlement attempted while a dispute is open.
+    Disputed = 10,
+    /// Cumulative attested dwell would exceed max_dwell_minutes.
+    DwellCapExceeded = 11,
+    /// dwell_minutes > 60 for a single hour.
+    InvalidDwell = 12,
+    /// resolve_dispute called with no dispute open.
+    NotDisputed = 13,
+    /// raise_dispute called while a dispute is already open.
+    AlreadyDisputed = 14,
+    /// raise_dispute caller is neither trader nor driver.
+    NotParty = 15,
 }
 
 #[contracttype]
@@ -30,6 +47,14 @@ pub enum Status {
     InTransit,
     Settled,
     Cancelled,
+}
+
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum DisputeState {
+    None,
+    Open,
+    Resolved,
 }
 
 #[contracttype]
@@ -57,6 +82,17 @@ pub struct Trip {
     pub driver_paid: i128,
     pub trader_refunded: i128,
     pub status: Status,
+    /// Border authority key that attests dwell (v2).
+    pub border_pubkey: BytesN<32>,
+    /// Lifetime cap on attested dwell minutes for this trip (v2).
+    pub max_dwell_minutes: u32,
+    /// Cumulative attested dwell minutes consumed so far (v2).
+    pub dwell_used_minutes: u32,
+    pub dispute_state: DisputeState,
+    /// Ledger sequence / timestamp of create or last settled hour (v2).
+    /// The UI compares these against now to flag a silent logger.
+    pub last_activity_ledger: u32,
+    pub last_activity_timestamp: u64,
 }
 
 #[contracttype]
@@ -132,6 +168,24 @@ fn canonical(env: &Env, trip_id: u64, hour: u32, seq: u64, readings: &Vec<Readin
     buf
 }
 
+/// Canonical border-dwell attestation form (v2), signed by the border
+/// authority key recorded at create_trip:
+/// chillpay-dwell/v1|<trip_id>|<hour>|<dwell_minutes>
+fn canonical_dwell(env: &Env, trip_id: u64, hour: u32, dwell_minutes: u32) -> Bytes {
+    let mut buf = Bytes::from_slice(env, b"chillpay-dwell/v1|");
+    push_u64(env, &mut buf, trip_id);
+    buf.push_back(b'|');
+    push_u64(env, &mut buf, hour as u64);
+    buf.push_back(b'|');
+    push_u64(env, &mut buf, dwell_minutes as u64);
+    buf
+}
+
+fn touch(env: &Env, trip: &mut Trip) {
+    trip.last_activity_ledger = env.ledger().sequence();
+    trip.last_activity_timestamp = env.ledger().timestamp();
+}
+
 #[contract]
 pub struct ChillPay;
 
@@ -147,6 +201,8 @@ impl ChillPay {
         hours: u32,
         threshold_c_x10: i32,
         grace_bps: u32,
+        border_pubkey: BytesN<32>,
+        max_dwell_minutes: u32,
     ) -> Result<u64, Error> {
         trader.require_auth();
         if total <= 0 {
@@ -165,7 +221,7 @@ impl ChillPay {
             &env.current_contract_address(),
             &total,
         );
-        let trip = Trip {
+        let mut trip = Trip {
             id,
             trader,
             driver,
@@ -181,7 +237,14 @@ impl ChillPay {
             driver_paid: 0,
             trader_refunded: 0,
             status: Status::Locked,
+            border_pubkey,
+            max_dwell_minutes,
+            dwell_used_minutes: 0,
+            dispute_state: DisputeState::None,
+            last_activity_ledger: 0,
+            last_activity_timestamp: 0,
         };
+        touch(&env, &mut trip);
         env.storage().persistent().set(&DataKey::Trip(id), &trip);
         env.events()
             .publish((symbol_short!("created"), id), total);
@@ -191,6 +254,14 @@ impl ChillPay {
     /// Settle one hour from a signed logger batch. Verdict is computed
     /// on-chain from readings, never supplied by the caller. Anyone may
     /// relay; only the sealed logger key can produce a valid batch.
+    ///
+    /// v2: `dwell_minutes` (0-60) claims border dwell for this hour. When
+    /// > 0, `border_sig` must be the border authority's Ed25519 signature
+    /// over `chillpay-dwell/v1|<trip_id>|<hour>|<dwell_minutes>`; that many
+    /// warm minutes are forgiven before grace/pro-rata, so the driver is
+    /// not punished for time stuck at the border. Cumulative dwell is
+    /// capped at the trip's max_dwell_minutes. When dwell_minutes == 0,
+    /// border_sig is ignored (pass 64 zero bytes).
     pub fn submit_readings(
         env: Env,
         trip_id: u64,
@@ -198,6 +269,8 @@ impl ChillPay {
         seq: u64,
         readings: Vec<Reading>,
         logger_sig: BytesN<64>,
+        dwell_minutes: u32,
+        border_sig: BytesN<64>,
     ) -> Result<(i128, i128), Error> {
         let mut trip: Trip = env
             .storage()
@@ -206,6 +279,17 @@ impl ChillPay {
             .ok_or(Error::TripNotFound)?;
         if trip.status == Status::Settled || trip.status == Status::Cancelled {
             return Err(Error::TripClosed);
+        }
+        if trip.dispute_state == DisputeState::Open {
+            return Err(Error::Disputed);
+        }
+        if dwell_minutes > 60 {
+            return Err(Error::InvalidDwell);
+        }
+        // dwell_used_minutes <= max_dwell_minutes is an invariant, so the
+        // subtraction cannot underflow.
+        if dwell_minutes > trip.max_dwell_minutes - trip.dwell_used_minutes {
+            return Err(Error::DwellCapExceeded);
         }
         if hour != trip.settled_hours {
             return Err(Error::OutOfOrderHour);
@@ -231,10 +315,21 @@ impl ChillPay {
         let msg = canonical(&env, trip_id, hour, seq, &readings);
         env.crypto()
             .ed25519_verify(&trip.logger_pubkey, &msg, &logger_sig);
+        // Panics (rejects tx) on wrong border key or tampered dwell claim.
+        if dwell_minutes > 0 {
+            let dwell_msg = canonical_dwell(&env, trip_id, hour, dwell_minutes);
+            env.crypto()
+                .ed25519_verify(&trip.border_pubkey, &dwell_msg, &border_sig);
+        }
 
+        // Forgive attested dwell: effective warm shrinks, effective cold
+        // grows by the same amount; grace/pro-rata then run as in v1.
+        let warm_min = total_min - cold_min;
+        let effective_warm = warm_min.saturating_sub(dwell_minutes);
+        let effective_cold = total_min - effective_warm;
         let slice = slice_amount(trip.total, trip.hours, hour);
         let (driver_paid, trader_refunded) =
-            evaluate_hour(slice, cold_min, total_min, trip.grace_bps);
+            evaluate_hour(slice, effective_cold, total_min, trip.grace_bps);
         let token_client = token::Client::new(&env, &trip.token);
         if driver_paid > 0 {
             token_client.transfer(&env.current_contract_address(), &trip.driver, &driver_paid);
@@ -248,6 +343,9 @@ impl ChillPay {
         }
         trip.driver_paid += driver_paid;
         trip.trader_refunded += trader_refunded;
+        // Attested dwell is consumed in full, even beyond this hour's
+        // warm minutes: the cap budgets border time, not forgiven time.
+        trip.dwell_used_minutes += dwell_minutes;
         trip.settled_hours += 1;
         trip.last_seq = seq;
         trip.has_seq = true;
@@ -256,12 +354,63 @@ impl ChillPay {
         } else {
             Status::InTransit
         };
+        touch(&env, &mut trip);
         env.storage().persistent().set(&DataKey::Trip(trip_id), &trip);
         env.events().publish(
             (symbol_short!("settled"), trip_id, hour),
             (driver_paid, trader_refunded),
         );
+        if dwell_minutes > 0 {
+            env.events()
+                .publish((symbol_short!("dwell"), trip_id, hour), dwell_minutes);
+        }
         Ok((driver_paid, trader_refunded))
+    }
+
+    /// Pause further settlement. Either party (trader or driver) may
+    /// raise; `caller` must authorize and be one of the two. Settled or
+    /// cancelled trips cannot be disputed. Funds already settled stay
+    /// settled; unsettled slices stay locked until resolve_dispute.
+    pub fn raise_dispute(env: Env, trip_id: u64, caller: Address) -> Result<(), Error> {
+        caller.require_auth();
+        let mut trip: Trip = env
+            .storage()
+            .persistent()
+            .get(&DataKey::Trip(trip_id))
+            .ok_or(Error::TripNotFound)?;
+        if caller != trip.trader && caller != trip.driver {
+            return Err(Error::NotParty);
+        }
+        if trip.status == Status::Settled || trip.status == Status::Cancelled {
+            return Err(Error::TripClosed);
+        }
+        if trip.dispute_state == DisputeState::Open {
+            return Err(Error::AlreadyDisputed);
+        }
+        trip.dispute_state = DisputeState::Open;
+        env.storage().persistent().set(&DataKey::Trip(trip_id), &trip);
+        env.events()
+            .publish((symbol_short!("disputed"), trip_id), caller);
+        Ok(())
+    }
+
+    /// Unpause settlement. Trader authorization only. A resolved dispute
+    /// may be raised again later if a new disagreement arises.
+    pub fn resolve_dispute(env: Env, trip_id: u64) -> Result<(), Error> {
+        let mut trip: Trip = env
+            .storage()
+            .persistent()
+            .get(&DataKey::Trip(trip_id))
+            .ok_or(Error::TripNotFound)?;
+        trip.trader.require_auth();
+        if trip.dispute_state != DisputeState::Open {
+            return Err(Error::NotDisputed);
+        }
+        trip.dispute_state = DisputeState::Resolved;
+        env.storage().persistent().set(&DataKey::Trip(trip_id), &trip);
+        env.events()
+            .publish((symbol_short!("resolved"), trip_id), trip.trader.clone());
+        Ok(())
     }
 
     pub fn cancel_before_start(env: Env, trip_id: u64) -> Result<i128, Error> {

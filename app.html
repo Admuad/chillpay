@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>ChillPay app: lock the fare, earn it cold</title>
-<meta name="description" content="Create a ChillPay trip, lock the fare on Stellar testnet, seal the logger, and settle each hour by the temperature record.">
+<meta name="description" content="Lagos to Accra cold-chain escrow: naira in, USDC locked on Stellar testnet, driver earns cedis per cold hour proven by a signed logger.">
 <link rel="stylesheet" href="styles.css">
 <link rel="stylesheet" href="product.css">
 </head>
@@ -24,18 +24,18 @@
     <div>
       <p class="kicker">Trader locks &middot; logger proves &middot; driver earns</p>
       <h1>Lock the fare.<br>Earn it <em>cold</em>.</h1>
-      <p class="lede">Create a real trip below. The fare locks in the ChillPay contract on
-      Stellar testnet, the logger key seals at loading, and every hour settles by the signed
-      temperature record. Warm hours refund the trader on their own.</p>
+      <p class="lede">Lagos to Accra, cold all the way. Mama Ngozi pays naira in, the fare locks as
+      USDC in the ChillPay contract on Stellar testnet, the logger seals at loading, and the driver
+      earns cedis for every cold hour. Warm hours refund her on their own. Border dwell is forgiven.</p>
     </div>
     <div class="honest-card" aria-label="What is real in this app">
       <h2>Honest labels</h2>
       <ul>
-        <li><strong>Money:</strong> testnet XLM mirror, 1 XLM per &#8358;10,000 of fare. No real money, no wallet, no sign-up.</li>
+        <li><strong>Money:</strong> Circle USDC on Stellar testnet (no financial value, not dollar-backed), bought with testnet XLM by path payment. Fare converts at a simulated demo rate, 1,500 naira per USDC. No real money, no wallet, no sign-up.</li>
         <li><strong>Keys:</strong> throwaway testnet keys made in your browser, funded by friendbot, kept only in this browser.</li>
         <li><strong>Logger:</strong> a simulator device with real Ed25519 signing. The contract verifies every batch.</li>
         <li><strong>Drivers:</strong> the board lists seeded demo drivers, labelled as such. Inviting your own driver by trip code also works.</li>
-        <li><strong>Wallet and payout:</strong> top-up and bank cash-out are simulated anchor legs. The escrow lock and hourly slices are real testnet transactions. USDC anchor ramp is roadmap.</li>
+        <li><strong>Anchors:</strong> naira-in and cedi-out legs are simulated and labelled; no anchor partnership exists yet. Ghana cedi ramp route is live in production for others, Nigeria ramp is thin, we say so. Escrow, signing and settlement are real testnet transactions.</li>
         <li><strong>History:</strong> saved on this device until a backend exists.</li>
       </ul>
     </div>
@@ -69,8 +69,16 @@
             <span class="field-error" data-error="from"></span>
           </label>
           <label>Destination
-            <input name="to" value="Abuja" autocomplete="off">
+            <input name="to" value="Accra" autocomplete="off">
             <span class="field-error" data-error="to"></span>
+          </label>
+          <label>Corridor
+            <select name="corridorId" id="corridorSelect">
+              <option value="lagos-accra" selected>Lagos to Accra: naira in, cedis out</option>
+              <option value="lagos-abuja">Lagos to Abuja: local, naira both sides</option>
+              <option value="lagos-cotonou" disabled>Lagos to Cotonou: roadmap, no live XOF anchor</option>
+            </select>
+            <span class="field-error" data-error="corridorId"></span>
           </label>
           <label class="field-wide">Cargo in the crate
             <input name="cargo" value="Fresh fish, crate 07" autocomplete="off">
@@ -81,7 +89,7 @@
             <span class="field-error" data-error="thresholdC"></span>
           </label>
           <label>Trip length (hours)
-            <input name="hours" type="number" step="1" min="1" max="24" value="8" inputmode="numeric">
+            <input name="hours" type="number" step="1" min="1" max="72" value="8" inputmode="numeric">
             <span class="field-error" data-error="hours"></span>
           </label>
           <label>Fare (naira)
@@ -154,8 +162,8 @@
         <h3>Trader wallet</h3>
         <p class="wallet-balance" id="traderBalance"></p>
         <p class="form-note">Simulated anchor balance in naira. Top up by bank transfer or USSD,
-        then fund escrow from here when a driver accepts. The lock itself settles as testnet XLM
-        mirror in the contract. A real USDC anchor ramp is roadmap, not built yet.</p>
+        then fund escrow from here when a driver accepts. The lock itself is Circle testnet USDC
+        in the contract. Anchor legs are simulated; no anchor partnership yet.</p>
         <div class="field-grid">
           <label>Top-up amount (naira)
             <input id="topupAmount" type="number" min="1000" step="500" value="40000" inputmode="numeric">
@@ -276,6 +284,25 @@
       </article>
     </div>
 
+    <div class="ws-grid">
+      <article class="ws-card">
+        <h3>Activity and notifications</h3>
+        <ol id="activityFeed" class="ledger-list"></ol>
+        <p class="form-note" id="activityEmpty">No activity yet. Invites, funding, settled hours and refunds will appear here for both sides.</p>
+      </article>
+      <article class="ws-card">
+        <h3>Border, silence and disputes</h3>
+        <div id="borderBody"></div>
+        <div class="controls">
+          <button type="button" class="btn btn-ghost" id="dwellBtn">Truck at border this hour (dwell)</button>
+          <button type="button" class="btn btn-ghost" id="silentBtn">Simulate silent logger</button>
+          <button type="button" class="btn btn-danger" id="disputeBtn" hidden>Raise dispute, pause settlement</button>
+          <button type="button" class="btn btn-primary" id="resolveBtn" hidden>Resolve dispute</button>
+        </div>
+        <p class="status-line" id="borderStatus" aria-live="polite"></p>
+      </article>
+    </div>
+
     <section class="proof ws-proof" aria-label="On-chain proof for this trip">
       <div class="proof-head">
         <h2>Proof</h2>
@@ -287,8 +314,11 @@
     </section>
 
     <section class="receipt" id="receipt" hidden>
-      <h2>Receipt</h2>
+      <h2>Receipts, both sides</h2>
+      <h3>Trader receipt</h3>
       <pre id="receiptText"></pre>
+      <h3>Driver receipt</h3>
+      <pre id="driverReceiptText"></pre>
       <div class="controls">
         <button type="button" class="btn btn-ghost receipt-btn" id="copyReceiptBtn">Copy receipt</button>
       </div>
@@ -299,17 +329,19 @@
 </main>
 
 <footer>
-  <p>ChillPay for Stellar Hacks: Full Orbit. Real today: product trip creation, driver invitation
-  and assignment states, Soroban settlement on Stellar testnet, signed logger batches, cancel
-  before start, same-device history. Simulated today: the temperature logger device, seeded demo
-  drivers, wallet top-up and bank cash-out anchor legs. Not yet: real USDC anchor ramp,
-  cross-device accounts, hardware logger.</p>
+  <p>ChillPay for Stellar Hacks: Full Orbit. Real today: Lagos to Accra product flow, driver
+  invitation and assignment, Circle testnet USDC escrow in Soroban contract v2, signed logger
+  batches, border-dwell forgiveness with signed attestation, dispute pause, cancel before start,
+  cross-device read-only status from the trip code. Simulated today: logger and border devices,
+  seeded demo drivers, naira-in and cedi-out anchor legs at demo rates. Not yet: anchor
+  partnership, cross-device accounts, hardware logger.</p>
 </footer>
 
 <script src="src/slices.js"></script>
 <script src="src/wiring.js"></script>
 <script src="src/product.js"></script>
 <script src="src/flow.js"></script>
+<script src="src/crossborder.js"></script>
 <script src="product.js"></script>
 </body>
 </html>

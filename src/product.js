@@ -1,8 +1,8 @@
 // ChillPay product logic. Pure module, no DOM, no network.
 // Runs in the browser app (app.html) and in Node unit tests.
-// Money: fare in naira (kobo for slices), mirrored on Stellar testnet as
-// XLM at 1 XLM per 10,000 naira, the same mirror the showcase uses.
-// The mirror is a testnet stand-in only. It is not a price quote.
+// Money: fare in naira, escrowed as Circle USDC on Stellar testnet at a
+// simulated demo rate (1500 NGN/USDC, src/crossborder.js). Driver earns
+// cedis on the Lagos-Accra corridor. Rates are labelled simulated.
 
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory();
@@ -10,10 +10,11 @@
 })(typeof self !== 'undefined' ? self : this, function () {
   'use strict';
 
-  var NAIRA_PER_XLM = 10000;
+  var NAIRA_PER_USDC = 1500; // simulated demo rate, see crossborder.js
+  var NAIRA_PER_XLM = NAIRA_PER_USDC; // legacy alias
   var STROOPS_PER_XLM = 10000000;
   var LIMITS = {
-    hoursMin: 1, hoursMax: 24,
+    hoursMin: 1, hoursMax: 72,
     fareMin: 5000, fareMax: 2000000,
     thresholdMin: -5, thresholdMax: 15,
     graceMinutesMax: 30, nameMax: 40, placeMax: 40, cargoMax: 60
@@ -34,7 +35,8 @@
       thresholdC: Number(raw.thresholdC),
       hours: Number(raw.hours),
       fareNaira: Number(raw.fareNaira),
-      graceMinutes: Number(raw.graceMinutes)
+      graceMinutes: Number(raw.graceMinutes),
+      corridorId: cleanText(raw.corridorId) || 'lagos-accra'
     };
     if (!value.traderName) errors.traderName = 'Enter the trader name.';
     else if (value.traderName.length > LIMITS.nameMax) errors.traderName = 'Trader name is too long.';
@@ -53,10 +55,15 @@
       errors.thresholdC = 'Temperature limit must be between -5 and 15 degrees C.';
     }
     if (!Number.isInteger(value.hours) || value.hours < LIMITS.hoursMin || value.hours > LIMITS.hoursMax) {
-      errors.hours = 'Trip length must be a whole number of hours, 1 to 24.';
+      errors.hours = 'Trip length must be a whole number of hours, 1 to 72.';
     }
     if (!Number.isInteger(value.fareNaira) || value.fareNaira < LIMITS.fareMin || value.fareNaira > LIMITS.fareMax) {
       errors.fareNaira = 'Fare must be a whole naira amount from 5,000 to 2,000,000.';
+    }
+    if (['lagos-accra', 'lagos-abuja'].indexOf(value.corridorId) === -1) {
+      errors.corridorId = value.corridorId === 'lagos-cotonou'
+        ? 'Lagos to Cotonou is roadmap: no live XOF anchor yet.'
+        : 'Pick a corridor: Lagos to Accra, or Lagos to Abuja (local).';
     }
     if (GRACE_OPTIONS.indexOf(value.graceMinutes) === -1) {
       errors.graceMinutes = 'Pick a grace allowance of 0, 5, 10, 15 or 20 warm minutes per hour.';
@@ -72,7 +79,7 @@
   }
 
   function fareToStroops(fareNaira) {
-    return Math.round(fareNaira / NAIRA_PER_XLM * STROOPS_PER_XLM);
+    return Math.round(fareNaira / NAIRA_PER_USDC * STROOPS_PER_XLM); // USDC base units, 7dp
   }
   function stroopsToNaira(stroops, fareNaira, totalStroops) {
     if (!totalStroops) return 0;
@@ -136,7 +143,8 @@
       from: trip.from, to: trip.to, cargo: trip.cargo,
       thresholdC: trip.thresholdC, hours: trip.hours,
       fareNaira: trip.fareNaira, graceMinutes: trip.graceMinutes,
-      totalStroops: trip.totalStroops,
+      totalStroops: trip.totalStroops, corridorId: trip.corridorId || 'lagos-accra',
+      contractId: trip.contractId || null,
       onchainTripId: trip.onchainTripId != null ? trip.onchainTripId : null,
       traderAddr: trip.traderAddr || null, driverAddr: trip.driverAddr || null,
       loggerPubkeyHex: trip.loggerPubkeyHex || null,
@@ -244,12 +252,12 @@
       'ChillPay receipt',
       trip.from + ' to ' + trip.to + ' · ' + trip.cargo,
       'Trader: ' + trip.traderName + ' · Driver: ' + trip.driverName,
-      'Fare locked: ' + trip.fareNaira.toLocaleString('en-NG') + ' naira (testnet mirror ' +
-        (trip.totalStroops / STROOPS_PER_XLM) + ' XLM)',
+      'Fare locked: ' + trip.fareNaira.toLocaleString('en-NG') + ' naira (' +
+        (trip.totalStroops / STROOPS_PER_XLM) + ' testnet USDC escrow, simulated rate)',
       'Status: ' + trip.status + ' · ' + t.settledHours + ' of ' + trip.hours + ' hours settled',
       'Cold hours: ' + t.coldHours + ' · Partial: ' + t.partialHours + ' · Warm: ' + t.warmHours,
-      'Driver earned: ' + paidNaira.toLocaleString('en-NG') + ' naira mirror',
-      'Refunded to trader: ' + refundNaira.toLocaleString('en-NG') + ' naira mirror'
+      'Driver earned: ' + paidNaira.toLocaleString('en-NG') + ' naira equivalent',
+      'Refunded to trader: ' + refundNaira.toLocaleString('en-NG') + ' naira'
     ];
     if (trip.onchainTripId != null) lines.push('Stellar testnet trip #' + trip.onchainTripId);
     if (trip.createTx) lines.push('Lock tx: ' + trip.createTx);
@@ -261,7 +269,7 @@
   }
 
   return {
-    NAIRA_PER_XLM: NAIRA_PER_XLM, STROOPS_PER_XLM: STROOPS_PER_XLM,
+    NAIRA_PER_XLM: NAIRA_PER_XLM, NAIRA_PER_USDC: NAIRA_PER_USDC, STROOPS_PER_XLM: STROOPS_PER_XLM,
     LIMITS: LIMITS, GRACE_OPTIONS: GRACE_OPTIONS,
     validateTripInput: validateTripInput,
     fareToStroops: fareToStroops, stroopsToNaira: stroopsToNaira,

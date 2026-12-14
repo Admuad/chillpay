@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 const P = require('../src/product.js');
 
 const good = {
-  traderName: 'Mama Ngozi', driverName: 'Ibrahim', from: 'Lagos', to: 'Abuja',
+  traderName: 'Mama Ngozi', driverName: 'Ibrahim', from: 'Lagos', to: 'Accra',
   cargo: 'Fresh fish, crate 07', thresholdC: 4, hours: 8, fareNaira: 80000, graceMinutes: 15
 };
 
@@ -13,7 +13,8 @@ test('validation accepts a normal trip and derives contract terms', () => {
   assert.equal(r.ok, true);
   assert.equal(r.value.thresholdCx10, 40);
   assert.equal(r.value.graceBps, 2500);
-  assert.equal(r.value.totalStroops, 80000000); // 8 XLM mirror
+  assert.equal(r.value.totalStroops, 533333333); // 53.3333333 USDC at simulated 1500 NGN/USDC
+  assert.equal(r.value.corridorId, 'lagos-accra');
 });
 
 test('validation gives plain errors for every bad field', () => {
@@ -29,7 +30,9 @@ test('validation gives plain errors for every bad field', () => {
 });
 
 test('validation trims and bounds hours, fare and threshold', () => {
-  assert.equal(P.validateTripInput({ ...good, hours: 25 }).ok, false);
+  assert.equal(P.validateTripInput({ ...good, hours: 73 }).ok, false);
+  assert.equal(P.validateTripInput({ ...good, hours: 36 }).ok, true); // multi-day corridor
+  assert.equal(P.validateTripInput({ ...good, corridorId: 'lagos-cotonou' }).ok, false);
   assert.equal(P.validateTripInput({ ...good, fareNaira: 4999 }).ok, false);
   assert.equal(P.validateTripInput({ ...good, thresholdC: -5 }).ok, true);
   const r = P.validateTripInput({ ...good, traderName: '  Mama   Ngozi ' });
@@ -45,9 +48,9 @@ test('slice preview conserves fare and stroops, remainder first', () => {
   assert.ok(slices[0].stroops >= slices[2].stroops);
 });
 
-test('fare mirror is 1 XLM per 10,000 naira and round-trips', () => {
-  assert.equal(P.fareToStroops(10000), 10000000);
-  assert.equal(P.fareToStroops(45000), 45000000);
+test('fare converts at simulated 1500 NGN per USDC and round-trips', () => {
+  assert.equal(P.fareToStroops(1500), 10000000);
+  assert.equal(P.fareToStroops(45000), 300000000);
   assert.equal(P.stroopsToNaira(45000000, 90000, 90000000), 45000);
 });
 
@@ -61,7 +64,8 @@ test('trip code round-trips public terms and carries no secrets', () => {
   const back = P.decodeTripCode(code);
   assert.equal(back.traderName, 'Mama Ngozi');
   assert.equal(back.onchainTripId, 7);
-  assert.equal(back.totalStroops, 80000000);
+  assert.equal(back.totalStroops, 533333333);
+  assert.equal(back.corridorId, 'lagos-accra');
   assert.equal(back.traderSecret, undefined);
   assert.ok(!code.includes('SHOULD'));
 });
@@ -95,7 +99,7 @@ test('simulator readings: cooling cold, off warm, always 60 minutes', () => {
 function settledTrip(driverName, verdicts) {
   return {
     localId: driverName + verdicts.join(''), driverName, traderName: 'Mama Ngozi',
-    from: 'Lagos', to: 'Abuja', cargo: 'Fish', hours: verdicts.length,
+    from: 'Lagos', to: 'Accra', cargo: 'Fish', hours: verdicts.length,
     fareNaira: 80000, totalStroops: 80000000, status: 'settled',
     settled: verdicts.map((verdict, hour) => ({
       hour, verdict, tx: 'ab'.repeat(32),
@@ -140,7 +144,7 @@ test('cancelled trip totals refund everything, pay nothing', () => {
 test('receipt text carries terms, totals and hashes, no em dash', () => {
   const trip = { ...settledTrip('Ibrahim', ['cold', 'warm']), onchainTripId: 9, createTx: 'cd'.repeat(32) };
   const text = P.receiptText(trip);
-  assert.ok(text.includes('Lagos to Abuja'));
+  assert.ok(text.includes('Lagos to Accra'));
   assert.ok(text.includes('Stellar testnet trip #9'));
   assert.ok(text.includes('Hour 1 cold'));
   assert.ok(!text.includes('—'));

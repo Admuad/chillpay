@@ -64,3 +64,49 @@ browser. A judge's browser talks to Stellar directly.
 Final `get_trip` read-back shown in the proof panel: status `Settled`,
 driver_paid 45,000,000 stroops (4.5 XLM), trader_refunded 35,000,000
 (3.5 XLM), settled_hours 8. Conservation: 4.5 + 3.5 = 8 XLM.
+
+## Contract v2 + Circle testnet USDC (15 Dec 2026)
+
+Border-dwell forgiveness, dispute pause, silent-logger activity stamp.
+Script: `scripts/deploy-v2-usdc-trip.mjs`. Escrow asset is Circle USDC on
+Stellar testnet (issuer `GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5`,
+SAC `CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA`); testnet USDC
+has no financial value and is not dollar-backed. Evidence and labelling:
+`docs/usdc-testnet-evidence.md`.
+
+- Contract v2: `CBOLAJ6A72MWMI7G4CGFBKQYTHXI6DVUQ3OXQU2N7X7IWNEZYXI5SM6Y`
+- Wasm hash: `d18e000ffe0629aaeb73e0c4102251145daa7ae80bc6c1fc57a4b42a8c72c329`
+- Deploy tx: `c7737fc7e130a57915b76affd64d80653c7775f39305a906393ba127c538598a`
+- Trader trustline: `2823136a3d3927d3fbc289ae448dc359258ae49c3f71dbf1b986de2e44d43283`
+- Driver trustline: `795efa63f118e1ae21f93371b54d3907644acd019dd308da14176638e26b6ef2`
+- Buy 53.3333333 USDC by path payment (22.6544696 XLM quoted): `b2d97205b6d5ebfd84fef3eabf2568d987db68e004c46a238ba68dfaa8206eea`
+- create_trip (locks 53.3333333 USDC, trip 1): `54185a67544e3c3a6e2a5150fb3a3d9618e50f66e976b76af202e59a91f44d65`
+- Hour 0 cold paid: `0b22a0bbb2373c0e1ae684ea62ddcf89e4fdaba046da6381f27ad1838cf5c604`
+- Hour 1 warm refunded: `a912bf1cfb068015ce5b5c4328dad6cba3e4051b4f3e0252f4810ae5b2edaee5`
+- Hour 2 warm, 60m signed border dwell forgiven, paid: `8ca077f7ededfa19bf3c0d9819d863eef92e028dc999f7b37842958bd44dfdf9`
+- raise_dispute: `fe40565413e99bb74f345c6272baaef2479dc96650e184a9da2ae9c8e9769c7c`
+- resolve_dispute: `16b317713a3ad4f13ee2473d61acc40e6889fedbaac3f48dd2ba3ae3a79e4326`
+- Hours 3-7 cold paid: `7f581ba6d389c0249e592ebff18c3052fc9b048a4d27089239b7cd6b61d9bb1b`,
+  `ee07ac48c43983853916e3024d17bdafea607f58c8d1b4a176deafc9c508d559`,
+  `de9daf4a801bfc8d56843d64377c7e82b98240d4a11d5c2a71d71885fd11665a`,
+  `661ad967994ac98a3a9d6511282117c3f073b11c710ed4ca1e3133799bd55ff0`,
+  `c96bac3876605fa1e977c556d4317d720d95b14b0d4aecd3225aabc5f9c59078`
+- Read-back: Settled, driver_paid 466666666, trader_refunded 66666667,
+  dwell_used 60, dispute Resolved, 8/8 hours. Conservation holds.
+
+## Product app live trip on v2 (15 Dec 2026, through the UI)
+
+Headless drive of `app.html` (`scripts/product-live-trip.mjs`), zero console
+errors, zero overflow at 360/390/430/desktop. Lagos to Accra, 3 hours,
+30,000 naira fare = 20 testnet USDC escrow at the simulated demo rate.
+
+- Trip #3 buy USDC: `871ad49e750003ba22b12afb160ffeea99e07e0c256b641f16b406963a27efb2`
+- Trip #3 lock: `5074c2ff7a1b1dcfd4763a18373daa460dd572b1a035ff21bb3b000a6836a1b2`
+- Hour 1 warm refunded: `ea03812309988565598d86c9edf01774ea51e22e4dff1912139c7d337d4d6ff3`
+- Hour 2 warm at border, dwell forgiven, driver paid: `4c0b8421b6d24d3bec0a0bc707d5894dc4f7b879232b3ca0aa46c5f6f80a9e32`
+- Dispute raised and resolved on-chain between hours (UI flow), then
+  hour 3 cold paid: `8c4caafc1be186fbf2bcc51a9276d13843c2ec59cc2654acf21402c782e79c3d`
+- Read-back: Settled, driver 133333333, refunded 66666667, dwell 60, dispute Resolved.
+- Trip #4 topped up, funded, cancelled before start, full refund read-back:
+  lock `b38904e0bd4f7e2a0c951746241a0867f84ae75597e657d5efd43bd71e48108c`,
+  cancel `80414b7691839e9388ee7f3834e18e9498cb6d6f71d92146f511f7a294ce6ddd`.

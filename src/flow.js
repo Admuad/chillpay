@@ -27,13 +27,13 @@
   // Demo board data only. Every card is labelled a demo driver in the UI;
   // cold records here are illustrative until real drivers join.
   var DEMO_DRIVERS = [
-    { id: 'ibrahim', name: 'Ibrahim', base: 'Lagos', route: 'Lagos to Abuja',
+    { id: 'ibrahim', name: 'Ibrahim', base: 'Lagos', route: 'Lagos to Accra',
       vehicle: 'Refrigerated truck, 3.5t', coldRate: 0.94, rating: 4.8, trips: 41,
-      fareMinNaira: 70000, fareMaxNaira: 95000, available: true, loggerEquipped: true },
-    { id: 'sule', name: 'Sule', base: 'Ibadan', route: 'Ibadan to Abuja',
+      fareMinNaira: 70000, fareMaxNaira: 120000, available: true, loggerEquipped: true },
+    { id: 'sule', name: 'Sule', base: 'Ibadan', route: 'Lagos to Abuja',
       vehicle: 'Cold van, 1.5t', coldRate: 0.89, rating: 4.6, trips: 27,
       fareMinNaira: 55000, fareMaxNaira: 80000, available: true, loggerEquipped: true },
-    { id: 'blessing', name: 'Blessing', base: 'Lagos', route: 'Lagos to Port Harcourt',
+    { id: 'blessing', name: 'Blessing', base: 'Lagos', route: 'Lagos to Accra',
       vehicle: 'Refrigerated truck, 5t', coldRate: 0.97, rating: 4.9, trips: 58,
       fareMinNaira: 90000, fareMaxNaira: 130000, available: true, loggerEquipped: true },
     { id: 'yusuf', name: 'Yusuf', base: 'Kano', route: 'Kano to Abuja',
