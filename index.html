@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ChillPay — she pays for cold, not promises</title>
+<meta name="description" content="A fish trader locks transport money. The driver earns each hour only if the crate stayed cold. Warm hours refund automatically.">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header class="topbar">
+  <div class="brand"><span class="brand-mark" aria-hidden="true"></span>ChillPay</div>
+  <div class="labels">
+    <span class="pill">Live on Stellar testnet</span>
+    <span class="pill pill-warn">Logger: simulator, real signing</span>
+    <span class="pill">Testnet XLM, no wallet needed</span>
+  </div>
+</header>
+
+<main>
+  <section class="hero">
+    <div class="hero-copy">
+      <p class="kicker">Lagos to Abuja &middot; one crate of fresh fish</p>
+      <h1>Mama Ngozi pays for <em>cold</em>,<br>not promises.</h1>
+      <p class="lede">She locks <strong>₦80,000</strong> before the truck moves. The driver earns
+      <strong>₦10,000 for every hour the crate stayed cold</strong>, proven by a signed temperature
+      logger sealed inside. A warm hour refunds her automatically. No fight at delivery.</p>
+      <div class="controls">
+        <button id="startBtn" class="btn btn-primary">Start trip</button>
+        <button id="coolBtn" class="btn btn-danger" disabled>Driver switches off cooling</button>
+        <button id="resetBtn" class="btn btn-ghost" hidden>Run it again</button>
+      </div>
+      <p class="hint" id="hint">Press start, then try switching the cooling off mid-trip. Watch the money.</p>
+    </div>
+
+    <div class="scene" id="scene" aria-label="Animated crate scene">
+      <svg viewBox="0 0 520 360" role="img" aria-label="Crate of fish on ice with temperature dial">
+        <defs>
+          <linearGradient id="iceGrad" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0" stop-color="#dff3fb"/><stop offset="1" stop-color="#a8d8ee"/>
+          </linearGradient>
+          <linearGradient id="warmGrad" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0" stop-color="#f6d9b8"/><stop offset="1" stop-color="#e8a86b"/>
+          </linearGradient>
+        </defs>
+        <!-- crate -->
+        <g id="crate">
+          <rect x="70" y="120" width="300" height="190" rx="14" class="crate-body"/>
+          <rect id="iceLevel" x="82" y="196" width="276" height="102" rx="8" fill="url(#iceGrad)"/>
+          <g class="fish" id="fish1"><path d="M120 235 q38 -26 76 0 q-38 26 -76 0 Z"/><circle cx="182" cy="230" r="4" class="fish-eye"/><path d="M120 235 l-22 -16 v32 Z"/></g>
+          <g class="fish" id="fish2"><path d="M215 268 q38 -26 76 0 q-38 26 -76 0 Z"/><circle cx="277" cy="263" r="4" class="fish-eye"/><path d="M215 268 l-22 -16 v32 Z"/></g>
+          <g id="frost">
+            <circle cx="110" cy="150" r="16"/><circle cx="170" cy="140" r="20"/><circle cx="240" cy="148" r="17"/>
+            <circle cx="310" cy="140" r="19"/><circle cx="345" cy="158" r="13"/>
+          </g>
+          <rect x="58" y="104" width="324" height="26" rx="10" class="crate-lid"/>
+          <text x="220" y="336" text-anchor="middle" class="crate-label">CRATE 07 &middot; LOGGER SEALED INSIDE</text>
+        </g>
+        <!-- thermometer dial -->
+        <g id="dial" transform="translate(445 150)">
+          <circle r="58" class="dial-face"/>
+          <path d="M -40 30 A 50 50 0 0 1 40 30" class="dial-arc"/>
+          <line id="needle" x1="0" y1="0" x2="0" y2="-42"/>
+          <circle r="6" class="dial-hub"/>
+          <text y="86" text-anchor="middle" class="dial-temp" id="tempText">2.0°C</text>
+          <text y="104" text-anchor="middle" class="dial-sub">crate temperature</text>
+        </g>
+        <g id="loggerChip" transform="translate(392 268)">
+          <rect width="118" height="44" rx="9" class="chip"/>
+          <text x="59" y="19" text-anchor="middle" class="chip-title">LOGGER #A41F</text>
+          <text x="59" y="36" text-anchor="middle" class="chip-sub" id="loggerState">signing readings</text>
+        </g>
+      </svg>
+      <div class="route" aria-hidden="true">
+        <span class="city">Lagos</span>
+        <div class="road"><div class="truck" id="truck"></div></div>
+        <span class="city">Abuja</span>
+      </div>
+    </div>
+  </section>
+
+  <section class="ledger" aria-label="Hourly money slices">
+    <div class="ledger-head">
+      <h2>The ledger</h2>
+      <p>₦80,000 locked &middot; 8 hours &middot; cold threshold 4°C &middot; 15 warm minutes of grace per hour</p>
+    </div>
+    <ol class="slices" id="slices"></ol>
+    <div class="totals">
+      <div><span class="total-label">Driver earned</span><span class="total-value" id="driverTotal">₦0</span></div>
+      <div><span class="total-label">Refunded to Mama Ngozi</span><span class="total-value refund" id="refundTotal">₦0</span></div>
+      <div><span class="total-label">Still locked</span><span class="total-value" id="lockedTotal">₦80,000</span></div>
+    </div>
+  </section>
+
+  <section class="proof" id="proof" aria-label="Live Stellar testnet proof" aria-live="polite">
+    <div class="proof-head">
+      <h2>Live proof</h2>
+      <span class="proof-badge" id="proofBadge">Stellar testnet</span>
+    </div>
+    <p class="proof-message" id="proofMessage"></p>
+    <dl class="proof-meta" id="proofMeta"></dl>
+    <ol class="proof-hours" id="proofHours"></ol>
+    <p class="proof-readback" id="proofReadback" hidden></p>
+    <p class="proof-note">The ₦80,000 fare is mirrored as 8 testnet XLM, 1 XLM per hour, so every
+    slice above has a real transaction beside it. Keys are throwaway, made in your browser and
+    funded by friendbot. The logger is a simulator device with real Ed25519 signing; the contract
+    verifies each signature and computes the verdict on-chain.</p>
+  </section>
+
+  <section class="receipt" id="receipt" hidden aria-live="polite">
+    <h2>Delivery receipt</h2>
+    <p id="receiptLine"></p>
+    <p class="receipt-note" id="receiptNote"></p>
+  </section>
+
+  <section class="how">
+    <article><h3>1. Lock</h3><p>Trader locks the full fare before loading. Driver sees the money is real and cannot be refused at delivery.</p></article>
+    <article><h3>2. Prove cold</h3><p>A sealed logger signs temperature readings. Nobody can rewrite the trip afterwards.</p></article>
+    <article><h3>3. Earn or refund</h3><p>Cold hours release to the driver. Warm hours return to the trader. The record decides, not an argument.</p></article>
+  </section>
+</main>
+
+<footer>
+  <p>ChillPay for Stellar Hacks: Full Orbit. Real today: slice math, signed logger batches, and
+  Soroban settlement on Stellar testnet with a live proof panel. Simulated today: the temperature
+  logger device itself.</p>
+</footer>
+
+<script src="src/slices.js"></script>
+<script src="src/wiring.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
