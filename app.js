@@ -114,7 +114,8 @@
     proof = W.initialProof(HOURS);
     buildSlices(); renderProof();
     renderTemp(2); renderTotals(); renderScene();
-    truck.style.left = '0%';
+    if (truck) truck.style.left = '0%';
+    if (window.ChillScene) { ChillScene.setProgress(0); ChillScene.setTemp(2); ChillScene.setRunning(false); }
     receipt.hidden = true;
     startBtn.disabled = false; startBtn.textContent = 'Start trip';
     coolBtn.disabled = true; coolBtn.classList.remove('on');
@@ -127,17 +128,22 @@
   function renderTemp(t) {
     tempText.textContent = t.toFixed(1) + '°C';
     var angle = -55 + Math.max(0, Math.min(1, (t + 2) / 20)) * 110;
-    needle.style.transform = 'rotate(' + angle + 'deg)';
-    document.querySelector('.dial-arc').style.stroke = t <= 4 ? '#4aa3c7' : '#e08a3c';
+    if (needle) needle.style.transform = 'rotate(' + angle + 'deg)';
+    var arc = document.querySelector('.dial-arc');
+    if (arc) arc.style.stroke = t <= 4 ? '#4aa3c7' : '#e08a3c';
+    if (window.ChillScene) ChillScene.setTemp(t);
+    document.body.classList.toggle('is-warm', t > 4);
   }
 
   function renderScene() {
     var warm = state.temp > 4;
-    frost.style.opacity = warm ? '0.15' : '0.9';
+    if (frost) frost.style.opacity = warm ? '0.15' : '0.9';
     var melt = Math.min(1, state.warmHours * 0.55 + (warm ? 0.3 : 0));
-    ice.setAttribute('y', 196 + melt * 46);
-    ice.setAttribute('height', 102 - melt * 46);
-    ice.setAttribute('fill', warm ? 'url(#warmGrad)' : 'url(#iceGrad)');
+    if (ice) {
+      ice.setAttribute('y', 196 + melt * 46);
+      ice.setAttribute('height', 102 - melt * 46);
+      ice.setAttribute('fill', warm ? 'url(#warmGrad)' : 'url(#iceGrad)');
+    }
   }
 
   function renderTotals() {
@@ -181,13 +187,15 @@
     }
 
     state.hour++; state.reading = 0; state.readings = [];
-    truck.style.left = (state.hour / HOURS * 100) + '%';
+    if (truck) truck.style.left = (state.hour / HOURS * 100) + '%';
+    if (window.ChillScene) ChillScene.setProgress(state.hour / HOURS);
     if (state.hour >= HOURS) return finish();
     slicesEl.children[state.hour].classList.add('live');
   }
 
   function finish() {
     clearInterval(state.timer); state.running = false;
+    if (window.ChillScene) ChillScene.setRunning(false);
     coolBtn.disabled = true; resetBtn.hidden = false;
     startBtn.textContent = 'Trip complete';
     hint.textContent = 'That is the whole product: the temperature record decided who got paid.';
@@ -386,6 +394,7 @@
     slicesEl.children[0].classList.add('live');
     hint.textContent = 'Now press "Driver switches off cooling" and watch the next slice.';
     state.timer = setInterval(tick, TICK_MS);
+    if (window.ChillScene) ChillScene.setRunning(true);
     startLive();
   });
 

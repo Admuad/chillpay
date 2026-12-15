@@ -4,85 +4,66 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>ChillPay — she pays for cold, not promises</title>
-<meta name="description" content="Lagos to Accra: a fish trader pays naira in, the fare locks as USDC escrow, and the driver earns cedis each hour the crate stayed cold. Warm hours refund in naira.">
+<meta name="description" content="Lagos to Accra: a fish trader pays naira in, the fare locks as USDC escrow on Stellar, and the driver earns cedis each hour the crate stayed cold. Warm hours refund in naira.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230e5a4e'/%3E%3Cpath d='M8 20 L24 12 L24 20 Z' fill='%237fd4f2'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="styles.css">
 </head>
 <body>
 <header class="topbar">
-  <div class="brand"><span class="brand-mark" aria-hidden="true"></span>ChillPay</div>
-  <div class="labels">
-    <span class="pill">Live on Stellar testnet</span>
-    <span class="pill pill-warn">Logger: simulator, real signing</span>
-    <span class="pill">Naira in &middot; USDC escrow &middot; cedis out</span>
-  </div>
+  <a class="brand" href="./" aria-label="ChillPay home"><span class="brand-mark" aria-hidden="true"></span>ChillPay</a>
+  <nav class="topnav" aria-label="Main">
+    <a href="#ledger">Ledger</a>
+    <a href="#journey">Journey</a>
+    <a href="#proof">Live proof</a>
+    <a class="nav-cta" href="app.html">Open the app</a>
+  </nav>
 </header>
 
 <main>
   <section class="hero">
     <div class="hero-copy">
-      <p class="kicker">Lagos to Accra &middot; one crate of fresh fish</p>
-      <h1>Mama Ngozi pays for <em>cold</em>,<br>not promises.</h1>
-      <p class="lede">She pays <strong>₦150,000</strong> in before the truck moves and it locks as
+      <p class="kicker reveal">Lagos to Accra &middot; one crate of fresh fish &middot; three borders</p>
+      <h1 class="reveal">Mama Ngozi pays for <em>cold</em>,<br>not promises.</h1>
+      <p class="lede reveal">She pays <strong>₦150,000</strong> in before the truck moves and it locks as
       <strong>100 USDC in escrow</strong>. The driver earns <strong>GH₵156.25 for every hour the
       crate stayed cold</strong>, proven by a signed temperature logger sealed inside. A warm hour
       refunds her in naira automatically, and border dwell is forgiven. No fight at delivery,
       and neither side needs a Stellar account.</p>
-      <div class="controls">
-        <a href="app.html" class="btn btn-primary" style="text-decoration:none;display:inline-flex;align-items:center">Open the app</a>
+      <div class="controls reveal">
+        <a href="app.html" class="btn btn-primary">Open the app</a>
         <button id="startBtn" class="btn btn-ghost">Start trip</button>
         <button id="coolBtn" class="btn btn-danger" disabled>Driver switches off cooling</button>
         <button id="resetBtn" class="btn btn-ghost" hidden>Run it again</button>
       </div>
-      <p class="hint" id="hint">Press start, then try switching the cooling off mid-trip. Watch the money.</p>
+      <p class="hint reveal" id="hint">Press start, then try switching the cooling off mid-trip. Watch the money.</p>
+      <ul class="hero-facts reveal">
+        <li><strong>Naira in</strong><span>labelled anchor ramp</span></li>
+        <li><strong>USDC escrow</strong><span>Soroban contract, Stellar</span></li>
+        <li><strong>Cedis out</strong><span>per cold hour, in Accra</span></li>
+      </ul>
     </div>
 
-    <div class="scene" id="scene" aria-label="Animated crate scene">
-      <svg viewBox="0 0 520 360" role="img" aria-label="Crate of fish on ice with temperature dial">
-        <defs>
-          <linearGradient id="iceGrad" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0" stop-color="#dff3fb"/><stop offset="1" stop-color="#a8d8ee"/>
-          </linearGradient>
-          <linearGradient id="warmGrad" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0" stop-color="#f6d9b8"/><stop offset="1" stop-color="#e8a86b"/>
-          </linearGradient>
-        </defs>
-        <!-- crate -->
-        <g id="crate">
-          <rect x="70" y="120" width="300" height="190" rx="14" class="crate-body"/>
-          <rect id="iceLevel" x="82" y="196" width="276" height="102" rx="8" fill="url(#iceGrad)"/>
-          <g class="fish" id="fish1"><path d="M120 235 q38 -26 76 0 q-38 26 -76 0 Z"/><circle cx="182" cy="230" r="4" class="fish-eye"/><path d="M120 235 l-22 -16 v32 Z"/></g>
-          <g class="fish" id="fish2"><path d="M215 268 q38 -26 76 0 q-38 26 -76 0 Z"/><circle cx="277" cy="263" r="4" class="fish-eye"/><path d="M215 268 l-22 -16 v32 Z"/></g>
-          <g id="frost">
-            <circle cx="110" cy="150" r="16"/><circle cx="170" cy="140" r="20"/><circle cx="240" cy="148" r="17"/>
-            <circle cx="310" cy="140" r="19"/><circle cx="345" cy="158" r="13"/>
-          </g>
-          <rect x="58" y="104" width="324" height="26" rx="10" class="crate-lid"/>
-          <text x="220" y="336" text-anchor="middle" class="crate-label">CRATE 07 &middot; LOGGER SEALED INSIDE</text>
-        </g>
-        <!-- thermometer dial -->
-        <g id="dial" transform="translate(445 150)">
-          <circle r="58" class="dial-face"/>
-          <path d="M -40 30 A 50 50 0 0 1 40 30" class="dial-arc"/>
-          <line id="needle" x1="0" y1="0" x2="0" y2="-42"/>
-          <circle r="6" class="dial-hub"/>
-          <text y="86" text-anchor="middle" class="dial-temp" id="tempText">2.0°C</text>
-          <text y="104" text-anchor="middle" class="dial-sub">crate temperature</text>
-        </g>
-        <g id="loggerChip" transform="translate(392 268)">
-          <rect width="118" height="44" rx="9" class="chip"/>
-          <text x="59" y="19" text-anchor="middle" class="chip-title">LOGGER #A41F</text>
-          <text x="59" y="36" text-anchor="middle" class="chip-sub" id="loggerState">signing readings</text>
-        </g>
-      </svg>
-      <div class="route" aria-hidden="true">
-        <span class="city">Lagos</span>
-        <div class="road"><div class="truck" id="truck"></div></div>
-        <span class="city">Accra</span>
+    <div class="stage reveal" id="scene">
+      <canvas id="scene3d" aria-label="3D reefer truck carrying a crate of fish from Lagos to Accra"></canvas>
+      <div class="stage-temp"><span id="tempText">2.0°C</span><small>crate temperature</small></div>
+      <div class="stage-logger"><strong>LOGGER #A41F</strong><span id="loggerState">signing readings</span></div>
+      <div class="stage-route" aria-hidden="true">
+        <span>Lagos</span><i></i><span>Seme</span><i></i><span>Hilacondji</span><i></i><span>Aflao</span><i></i><span>Accra</span>
       </div>
+      <p class="stage-note">The truck only gets paid while it stays blue.</p>
     </div>
   </section>
 
-  <section class="ledger" aria-label="Hourly money slices">
+  <div class="ticker" aria-hidden="true">
+    <div class="ticker-track">
+      <span>₦150,000 in</span><span>100 USDC locked</span><span>GH₵156.25 per cold hour</span>
+      <span>Warm hour refunds in naira</span><span>Border dwell forgiven</span><span>Signed logger, sealed inside</span>
+      <span>₦150,000 in</span><span>100 USDC locked</span><span>GH₵156.25 per cold hour</span>
+      <span>Warm hour refunds in naira</span><span>Border dwell forgiven</span><span>Signed logger, sealed inside</span>
+    </div>
+  </div>
+
+  <section class="ledger" id="ledger" aria-label="Hourly money slices">
     <div class="ledger-head">
       <h2>The ledger</h2>
       <p>₦150,000 in &middot; 100 USDC locked &middot; GH₵1,250 to earn &middot; 8 hours &middot; cold threshold 4°C &middot; 15 warm minutes of grace per hour</p>
@@ -93,6 +74,51 @@
       <div><span class="total-label">Refunded to Mama Ngozi</span><span class="total-value refund" id="refundTotal">₦0</span></div>
       <div><span class="total-label">Still locked (USDC escrow)</span><span class="total-value" id="lockedTotal">100.00 USDC</span></div>
     </div>
+  </section>
+
+  <section class="receipt" id="receipt" hidden aria-live="polite">
+    <h2>Delivery receipt</h2>
+    <p id="receiptLine"></p>
+    <p class="receipt-note" id="receiptNote"></p>
+  </section>
+
+  <section class="journey" id="journey" aria-label="How a trip runs">
+    <div class="section-head">
+      <p class="kicker dark">The whole journey, both sides</p>
+      <h2>From market stall to Accra, every hand accounted for.</h2>
+    </div>
+    <ol class="steps">
+      <li class="step reveal"><span class="step-no">01</span><h3>Terms first</h3>
+        <p>Trader sets route, hours and cold threshold. The slice math is shown before anyone commits: fare, platform fee, cedis per cold hour, naira refund per warm hour.</p></li>
+      <li class="step reveal"><span class="step-no">02</span><h3>Driver accepts</h3>
+        <p>Drivers are listed with their cold record. The trader invites one; he accepts or rejects in his inbox. No acceptance, no lock, no money moves.</p></li>
+      <li class="step reveal"><span class="step-no">03</span><h3>Naira in, USDC locked</h3>
+        <p>She pays naira through the anchor ramp. Value locks as USDC in the Soroban escrow, neutral ground neither side controls while the truck crosses three borders.</p></li>
+      <li class="step reveal"><span class="step-no">04</span><h3>Logger sealed</h3>
+        <p>At loading, the temperature logger is sealed in the crate and its key is bound to the trip. Every reading after that is signed. Nobody can rewrite the trip.</p></li>
+      <li class="step reveal"><span class="step-no">05</span><h3>Hours settle themselves</h3>
+        <p>Each hour the contract checks the signed readings. Cold releases cedis to the driver. Warm refunds naira to the trader. Border dwell is forgiven, disputes pause settlement.</p></li>
+      <li class="step reveal"><span class="step-no">06</span><h3>Receipt, not argument</h3>
+        <p>Both sides get the same receipt: hours, temperatures, releases, refunds, transaction hashes. The record decided. Delivery is a handshake, not a fight.</p></li>
+    </ol>
+  </section>
+
+  <section class="why" aria-label="Why Stellar carries this">
+    <div class="why-copy reveal">
+      <p class="kicker">Why Stellar is load-bearing</p>
+      <h2>Swap the chain for a database and the border breaks it.</h2>
+      <p>A local payment rail can hold naira in Lagos. It cannot hold neutral value for days
+      across three borders, release it in Accra against signed temperature proof, and refund
+      the warm slices to Lagos, with neither side trusting the other or us. That conditional,
+      cross-border hold is the product. Stellar anchors move the local money in and out;
+      Soroban escrow decides who earned what.</p>
+    </div>
+    <ul class="why-list">
+      <li class="reveal"><strong>Neutral hold</strong><span>USDC escrow sits outside both currencies while FX risk would otherwise eat one side.</span></li>
+      <li class="reveal"><strong>Proof decides</strong><span>The contract verifies logger signatures and computes each hour on-chain.</span></li>
+      <li class="reveal"><strong>No accounts</strong><span>Trader pays naira, driver earns cedis. Neither touches a Stellar account.</span></li>
+      <li class="reveal"><strong>Honest edges</strong><span>Anchor legs are simulated and labelled today. Ghana's cedi ramp is live in production for others; Nigeria's is thin, and we say so.</span></li>
+    </ul>
   </section>
 
   <section class="proof" id="proof" aria-label="Live Stellar testnet proof" aria-live="polite">
@@ -113,16 +139,10 @@
     contract verifies each signature and computes the verdict on-chain.</p>
   </section>
 
-  <section class="receipt" id="receipt" hidden aria-live="polite">
-    <h2>Delivery receipt</h2>
-    <p id="receiptLine"></p>
-    <p class="receipt-note" id="receiptNote"></p>
-  </section>
-
-  <section class="how">
-    <article><h3>1. Lock</h3><p>Trader pays naira in and the fare locks as USDC escrow before loading. Driver sees the money is real and cannot be refused at delivery.</p></article>
-    <article><h3>2. Prove cold</h3><p>A sealed logger signs temperature readings. Nobody can rewrite the trip afterwards.</p></article>
-    <article><h3>3. Earn or refund</h3><p>Cold hours release to the driver in cedis. Warm hours return to the trader in naira. Border dwell is forgiven. The record decides, not an argument.</p></article>
+  <section class="cta reveal">
+    <h2>Lock a fare. Earn it cold.</h2>
+    <p>Create a trip, invite a driver, seal the logger, and watch the hours settle on Stellar testnet.</p>
+    <a href="app.html" class="btn btn-primary btn-big">Open the product app</a>
   </section>
 </main>
 
@@ -132,8 +152,12 @@
   testnet USDC on contract v2. Simulated today: the logger device and the anchor legs.</p>
 </footer>
 
+<script src="vendor/gsap.min.js"></script>
+<script src="vendor/ScrollTrigger.min.js"></script>
 <script src="src/slices.js"></script>
 <script src="src/wiring.js"></script>
 <script src="app.js"></script>
+<script type="module" src="scene.js"></script>
+<script src="motion.js"></script>
 </body>
 </html>

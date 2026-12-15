@@ -1,0 +1,29 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ChillPay overnight prototype</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font-family:Georgia,serif;background:#0b2422;color:#f4ecd9}
+.hero{min-height:100svh;display:grid;grid-template-columns:1fr 1.2fr;align-items:center;gap:2rem;padding:6rem clamp(1.2rem,5vw,4.5rem)}
+.kicker{font-family:monospace;letter-spacing:.18em;text-transform:uppercase;color:#7fd4f2;font-size:.72rem}
+h1{font-size:clamp(2.6rem,6vw,5.2rem);line-height:.98;margin:.6rem 0}h1 em{color:#7fd4f2}
+p{font-family:system-ui,sans-serif;line-height:1.65;color:#d8e2d5;max-width:34rem}
+.btn{display:inline-block;padding:.9rem 1.5rem;border-radius:999px;background:#2ee6a8;color:#06231d;font-family:system-ui;font-weight:700;border:0;cursor:pointer}
+.btn.ghost{background:transparent;color:#f4ecd9;border:1px solid #5b7a72;margin-left:.6rem}
+.stage{position:relative;height:min(72svh,640px);border-radius:28px;overflow:hidden;background:radial-gradient(120% 100% at 70% 0%,#17473f 0%,#0b2422 62%);border:1px solid #28544b}
+#scene3d{width:100%;height:100%;display:block}
+.chip{position:absolute;left:1rem;bottom:1rem;font-family:monospace;font-size:.72rem;background:rgba(6,35,29,.82);padding:.55rem .8rem;border-radius:10px;border:1px solid #2ee6a855}
+.temp{position:absolute;right:1rem;top:1rem;font-family:monospace;background:rgba(6,35,29,.82);padding:.55rem .8rem;border-radius:10px}
+@media(max-width:820px){.hero{grid-template-columns:1fr;padding-top:4rem}.stage{height:52svh;order:-1;margin-top:1rem}}
+</style></head><body>
+<section class="hero">
+<div><p class="kicker">Lagos to Accra · one crate of fresh fish</p>
+<h1>Mama Ngozi pays for <em>cold</em>, not promises.</h1>
+<p>₦150,000 locks as 100 USDC escrow. The driver earns GH₵156.25 for every hour the crate stayed cold, proven by a signed logger sealed inside.</p>
+<button class="btn" id="start">Start trip</button><button class="btn ghost" id="cool">Switch cooling off</button></div>
+<div class="stage"><canvas id="scene3d"></canvas><div class="temp" id="temp">2.0°C · LOGGER SEALED</div><div class="chip">LAGOS → SEME → HILACONDJI → AFLAO → ACCRA</div></div>
+</section>
+<script type="module" src="../../scene.js"></script>
+<script>
+let p=0,timer=null,warm=false;
+document.getElementById('start').onclick=()=>{ChillScene.setRunning(true);clearInterval(timer);timer=setInterval(()=>{p=Math.min(1,p+0.02);ChillScene.setProgress(p);if(p>=1){clearInterval(timer);ChillScene.setRunning(false)}},120)};
+document.getElementById('cool').onclick=()=>{warm=!warm;ChillScene.setTemp(warm?11:2);document.getElementById('temp').textContent=warm?'11.0°C · WARM HOUR REFUNDS':'2.0°C · LOGGER SEALED'};
+</script></body></html>
