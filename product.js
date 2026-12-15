@@ -783,7 +783,7 @@
         Math.round(picked.coldRate * 100) + '% cold hours · ' + esc(picked.vehicle) +
         '. <button type="button" class="link-btn" id="changeDriverBtn">Change driver</button>'
       : '<strong>Driver:</strong> ' + esc(v.driverName) + ', your own driver. They get a trip ' +
-        'code to open the invitation and accept or reject. ' +
+        'code to view the terms read-only; accepting happens on this device until a backend exists. ' +
         '<button type="button" class="link-btn" id="changeDriverBtn">Pick from the board</button>';
     $('changeDriverBtn').addEventListener('click', function () { showView('drivers'); });
   }

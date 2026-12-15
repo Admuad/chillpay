@@ -34,7 +34,7 @@
         <li><strong>Money:</strong> Circle USDC on Stellar testnet (no financial value, not dollar-backed), bought with testnet XLM by path payment. Fare converts at a simulated demo rate, 1,500 naira per USDC. No real money, no wallet, no sign-up.</li>
         <li><strong>Keys:</strong> throwaway testnet keys made in your browser, funded by friendbot, kept only in this browser.</li>
         <li><strong>Logger:</strong> a simulator device with real Ed25519 signing. The contract verifies every batch.</li>
-        <li><strong>Drivers:</strong> the board lists seeded demo drivers, labelled as such. Inviting your own driver by trip code also works.</li>
+        <li><strong>Drivers:</strong> the board lists seeded demo drivers, labelled as such. A trip code opens a read-only terms view on another device; accepting and settling happen on the creating device until a backend exists.</li>
         <li><strong>Anchors:</strong> naira-in and cedi-out legs are simulated and labelled; no anchor partnership exists yet. Ghana cedi ramp route is live in production for others, Nigeria ramp is thin, we say so. Escrow, signing and settlement are real testnet transactions.</li>
         <li><strong>History:</strong> saved on this device until a backend exists.</li>
       </ul>
@@ -132,7 +132,7 @@
     <div class="join-card">
       <h2>Driver inbox</h2>
       <p>Invitations waiting for a driver on this device appear below with the full trip terms.
-      Accept or reject there. Or paste a trip code a trader gave you to open that invitation.</p>
+      Accept or reject there. Or paste a trip code to view its terms read-only; accepting happens on the creating device until a backend exists.</p>
       <div id="inboxList" class="inbox-list"></div>
       <label class="field-wide">Trip code
         <textarea id="joinCode" rows="4" placeholder="CP1-..." autocomplete="off" spellcheck="false"></textarea>

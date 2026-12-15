@@ -330,9 +330,10 @@
   }
 
   function queueLiveHour(hour, sceneReadings) {
+    var mine = live;
     var readings = W.toContractReadings(sceneReadings);
-    live.queue = live.queue.then(function () {
-      if (live.failed) return;
+    mine.queue = mine.queue.then(function () {
+      if (live !== mine || mine.failed) return;
       var sdk = live.sdk;
       var batch = { tripId: String(live.tripId), hour: hour, seq: live.seq++, readings: readings };
       var canonical = W.canonicalBatch(batch);
@@ -355,8 +356,8 @@
         loggerState.textContent = 'hour ' + (hour + 1) + ' settled on testnet';
       });
     }).catch(function (err) {
-      if (live && !live.failed) {
-        live.failed = true;
+      if (live === mine && !mine.failed) {
+        mine.failed = true;
         proofEvent({ type: 'failed', error: String(err && err.message || err).slice(0, 120) });
       }
     });

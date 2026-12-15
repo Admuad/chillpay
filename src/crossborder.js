@@ -627,7 +627,7 @@
           (driverAmount ? driver + ' earned ' + driverAmount + ' in total. ' : '') +
           (refundAmount && Number(m.refundKobo) > 0
             ? refundAmount + ' refunded to you. ' : '') +
-          'Disputes stay open for 24 hours after settlement.';
+          'Disputes pause settlement during the trip; after settlement the record is final.';
         driverText = route + ' is complete. ' +
           (driverAmount ? 'You earned ' + driverAmount + ' in total. ' : '') +
           'Cash out through the anchor when ready.';
@@ -774,7 +774,7 @@
       if (now <= closesAt) {
         return {
           open: true, canRaise: true,
-          reason: 'Trip settled. Disputes stay open for 24 hours after settlement.',
+          reason: 'Trip settled. The record is final; disputes pause settlement during the trip.',
           closesAt: isoOrNull(closesAt), msRemaining: closesAt - now, windowHours: 24
         };
       }
