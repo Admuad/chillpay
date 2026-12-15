@@ -65,7 +65,7 @@ h1 em{color:var(--ice-deep);font-style:italic}
 h2{font-family:var(--serif);font-size:1.6rem;margin:0}
 .ledger-head p{font-family:var(--mono);font-size:.74rem;color:var(--ink-soft);margin:0}
 .slices{list-style:none;margin:1.1rem 0;padding:0;display:grid;grid-template-columns:repeat(8,1fr);gap:.55rem}
-.slice{border:1.5px dashed var(--grey);border-radius:14px;padding:.7rem .4rem;text-align:center;background:#fff;
+.slice{min-width:0;border:1.5px dashed var(--grey);border-radius:14px;padding:.7rem .4rem;text-align:center;background:#fff;
   transition:transform .5s cubic-bezier(.34,1.56,.64,1),background .5s,border-color .5s}
 .slice .hr{font-family:var(--mono);font-size:.66rem;letter-spacing:.1em;color:var(--ink-soft);display:block}
 .slice .amt{font-weight:700;font-size:.98rem;display:block;margin:.15rem 0;font-variant-numeric:tabular-nums}
@@ -124,7 +124,7 @@ footer{border-top:1px solid var(--line);padding:1.2rem clamp(1rem,4vw,2.5rem);co
 }
 @media (max-width:430px){
   .slices{grid-template-columns:repeat(4,1fr);gap:.4rem}
-  .slice .amt{font-size:.85rem}
+  .slice .amt{font-size:.78rem}
   .controls .btn{flex:1 1 100%}
   .totals{grid-template-columns:1fr}
 }

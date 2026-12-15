@@ -28,17 +28,21 @@ python3 -m http.server 4173
 The showcase is the front door. Press **Open the app** for the product
 (`app.html`), or **Start trip** to watch the scene: no wallet, no sign-up
 either way. The browser makes throwaway
-testnet keys, friendbot funds them, 8 testnet XLM (mirror of the ₦80,000
-fare) lock in the Soroban contract, and each hour settles on-chain as the
-scene plays. Press **Driver switches off cooling** mid-trip and watch the
+testnet keys, friendbot funds them, and each hour settles on-chain as the
+scene plays. Honest split: the showcase scene tells the Lagos to Accra
+story (₦150,000 in, 100 USDC escrow, GH₵1,250 to earn) but settles on the
+v1 contract as 8 testnet XLM, 1 XLM per hour; the product app runs
+contract v2 with real Circle testnet USDC escrow. Press **Driver switches off cooling** mid-trip and watch the
 warm slice refund for real in the live proof panel. If friendbot/RPC is
 unreachable, the scene still plays, settles locally, and the panel says so
 plainly. Hashes appear only after network confirmation.
 
 ## The product app
 
-`app.html` is the real app behind the showcase, on the same contract and
-engine, with the full product flow mapped end to end:
+`app.html` is the real app behind the showcase, on contract v2
+(`CBOLAJ6A72MWMI7G4CGFBKQYTHXI6DVUQ3OXQU2N7X7IWNEZYXI5SM6Y`, Circle testnet
+USDC, border dwell, dispute) and the same slice engine, with the full
+product flow mapped end to end:
 
 1. **Find a driver.** The Drivers board lists seeded demo drivers (labelled
    as such) with route, vehicle, cold-hours record, rating, usual fare and
@@ -51,16 +55,18 @@ engine, with the full product flow mapped end to end:
    balance, fare plus 1.5% simulated platform fee breakdown, money path
    (wallet to contract escrow to hourly slices), insufficient-balance state
    with simulated anchor top-up (bank transfer or USSD). Confirming locks
-   the fare on Stellar testnet (1 XLM per 10,000 naira mirror, labelled,
-   not a price) and only then charges the simulated wallet. A failed lock
+   the fare as Circle testnet USDC on contract v2 (bought by path payment
+   at the labelled demo rate, 1500 NGN/USDC) and only then charges the
+   simulated wallet. A failed lock
    charges nothing and invents no hashes.
 4. **Seal and run.** The logger key seals in the contract at funding; the
    physical seal is confirmed at loading. No acceptance, no lock. No seal,
    no start: hours cannot settle before both gates pass.
 5. **Driver payout.** Cold slices land in the driver testnet account hour
-   by hour, warm deductions are itemised on his payout wallet and receipt,
-   and withdrawing simulates the anchor cash-out to bank with a reference
-   and payout history.
+   by hour as USDC, shown to him in cedis at the labelled demo rate
+   (12.5 GHS/USDC); warm deductions are itemised on his payout wallet and
+   receipt, and withdrawing simulates the Ghana anchor cash-out to mobile
+   money or bank with a reference and payout history.
 
 Border dwell, silent-logger alerts, dispute pause/resolve on-chain, an
 activity feed for both sides, and trader plus driver receipts are built in.
@@ -103,8 +109,8 @@ funding, settlement and payout incl. 100 random trips).
 | Playable scene, ledger, receipt | Real frontend, wired live (below) with honest local fallback |
 | Temperature logger | Simulator device, labelled in the UI, but signing is real Ed25519 over the canonical batch form, now wired into the scene: the browser seals a logger key at trip creation and signs each hour; the contract verifies on-chain |
 | Stellar / Soroban settlement | Real on testnet and wired into the UI. Product contract v2 `CBOLAJ6A72MWMI7G4CGFBKQYTHXI6DVUQ3OXQU2N7X7IWNEZYXI5SM6Y` (dwell + dispute, Circle testnet USDC); showcase still runs v1 `CDABYUQIVQ2RG6PJ3Z7S66DOVXHX3U26UKVX4U6F5NXS2O4IRWQXKGWN`. Scripted trip (7 XLM driver, 1 XLM refunded) plus a full trip driven through the browser UI (trip #2, cooling switched off mid-trip, 4.5 XLM driver / 3.5 XLM refunded, `get_trip` read-back Settled). Hashes in `docs/testnet-proof.md`. Live proof panel links every hour to the explorer |
-| Keys / money | Throwaway testnet keys generated in the browser per run, friendbot-funded. Testnet XLM only, never mainnet, never user keys |
-| Product app (`app.html`) | Real frontend on the same contract: driver board, invite/accept/reject/expire assignment, wallet funding with fee breakdown and insufficient-balance top-up, escrow lock, logger seal gate, hourly simulator settlement, driver payout wallet with withdraw, cancel before start, proof rows, receipt, same-device history. Live-verified 14 Dec 2026 through the new flow: trip #4 invited, accepted, funded, sealed, warm hour refunded, settled (driver 2 XLM, refund 1 XLM), withdrawn; trip #5 topped up a shortfall, funded, cancelled with full refund read-back. Zero console errors, zero overflow at 360/390/430/desktop |
+| Keys / money | Throwaway testnet keys generated in the browser per run, friendbot-funded. Product escrow is Circle testnet USDC (no value, not backed); showcase settles v1 testnet XLM. Never mainnet, never user keys |
+| Product app (`app.html`) | Real frontend on contract v2: Lagos to Accra default, driver board, invite/accept/reject/expire assignment, wallet funding with fee breakdown and insufficient-balance top-up, USDC escrow lock, logger seal gate, border dwell, silent-logger and dispute states, hourly simulator settlement, driver payout wallet in cedis with withdraw, cancel before start, activity feed, receipts both sides, same-device history. Live-verified 15 Dec 2026 on v2: warm hour refunded, dwell-forgiven hour paid, settled with cedis earned on screen; cancel trip refunded in full. Hashes in `docs/testnet-proof.md`. Zero console errors, zero overflow at 360/390/430/desktop |
 | Demo drivers, wallet top-up, bank cash-out | Simulated and labelled: seeded board drivers, anchor top-up and payout legs with references. Escrow lock and slices are real testnet transactions |
 | Trip code / history | Same-device only until a backend exists. The code carries public terms and a typo check, never secret keys; cross-device join is read-only. History lives in localStorage |
 | Naira-in / cedi-out anchor ramp | Simulated legs at demo rates (1500 NGN/USDC, 12.5 GHS/USDC), labelled. Escrow asset is real Circle USDC on Stellar testnet, bought by path payment; no anchor partnership exists yet. See `docs/usdc-testnet-evidence.md` and `docs/framing-decision.md` |
@@ -112,11 +118,13 @@ funding, settlement and payout incl. 100 random trips).
 ## Architecture
 
 - `index.html`, `styles.css`, `app.js` — showcase scene: crate, frost,
-  temperature dial, Lagos to Abuja route, hourly ledger, live proof panel,
-  delivery receipt. Domain material is ice, crate and market ledger, not a dashboard.
-- `app.html`, `product.css`, `product.js` — the product app: trader create
-  flow with slice preview, driver join by trip code, trip workspace with
-  driver view, logger simulator, proof and receipt, same-device history.
+  temperature dial, Lagos to Accra route, hourly ledger in cedis, live
+  proof panel (v1 testnet XLM settlement, labelled), delivery receipt.
+  Domain material is ice, crate and market ledger, not a dashboard.
+- `app.html`, `product.css`, `product.js` — the product app on contract v2:
+  trader funding and driver assignment flows, trip workspace with driver
+  view, logger simulator, border dwell, dispute, proof and receipts,
+  same-device history.
 - `src/product.js` — pure product logic (validation, trip code, preview,
   history aggregation), unit-tested, same code in browser and Node.
 - `src/crossborder.js` — corridors, simulated FX, quote/conservation, activity events, logger health, dispute window, both-side receipts. Unit-tested.
@@ -128,7 +136,7 @@ funding, settlement and payout incl. 100 random trips).
 - `src/wiring.js` — pure live-wiring helpers: canonical batch form, explorer
   URLs, proof-panel state machine (idle/funding/locking/live/done/local/partial).
 - `vendor/` — vendored `@stellar/stellar-sdk` 14.6.1 browser bundle, lazy-loaded.
-- `contracts/chillpay/` — Soroban contract (Rust, 6/6 tests).
+- `contracts/chillpay/` — Soroban contract v2 (Rust, 13/13 tests: slice math, dwell attestation, dispute, replay/tamper rejection).
 - `scripts/` — scripted testnet trip, headless live showcase trip, and
   headless live product trip (`PRODUCT_OFFLINE=1` runs the honest-failure
   fallback checks when testnet egress is unavailable).
@@ -139,7 +147,7 @@ funding, settlement and payout incl. 100 random trips).
 
 1. ~~Logger signing simulator with Ed25519 and tamper/replay tests.~~ Done 14 Dec 2026, 9/9 logger tests pass; UI wiring still pending.
 2. ~~Soroban contract spike on Stellar testnet.~~ Done 14 Dec 2026: Rust
-   6/6 tests, contract deployed, 8-hour trip settled on testnet, proof in
+   tests pass (13/13 on v2), contract deployed, 8-hour trip settled on testnet, proof in
    `docs/testnet-proof.md`, toolchain in `docs/toolchain.md`.
 3. ~~Frontend wiring to Soroban RPC with a live proof panel per slice.~~
    Done 14 Dec 2026: no-wallet live mode, honest local fallback, full UI trip

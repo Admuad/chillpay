@@ -18,7 +18,7 @@
   var FRIENDBOT_URL = 'https://friendbot.stellar.org';
   var EXPLORER_BASE = 'https://stellar.expert/explorer/testnet';
   var STROOPS_PER_XLM = 10000000;
-  var TOTAL_STROOPS = 80000000; // 8 XLM testnet mirror of the ₦80,000 fare
+  var TOTAL_STROOPS = 80000000; // showcase v1: 8 XLM testnet settlement behind the ₦150,000 / 100 USDC story
   var HOURS = 8;
 
   function canonicalBatch(batch) {
@@ -84,7 +84,7 @@
     return {
       phase: 'idle',
       message: 'Press Start trip. The scene tries live Stellar testnet first, with fresh throwaway keys made in your browser. No wallet, no sign-up.',
-      contractId: CONTRACT_ID,
+      contractId: SHOWCASE_CONTRACT_ID, // showcase scene settles v1; product app uses CONTRACT_ID v2
       tripId: null,
       trader: null,
       driver: null,
@@ -107,7 +107,7 @@
         break;
       case 'locking':
         s.phase = 'locking';
-        s.message = 'Locking 8 testnet XLM in the contract and sealing the logger key…';
+        s.message = 'Locking 8 testnet XLM in the showcase v1 contract and sealing the logger key…';
         break;
       case 'locked':
         s.phase = 'live';

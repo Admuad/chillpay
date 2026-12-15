@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>ChillPay — she pays for cold, not promises</title>
-<meta name="description" content="A fish trader locks transport money. The driver earns each hour only if the crate stayed cold. Warm hours refund automatically.">
+<meta name="description" content="Lagos to Accra: a fish trader pays naira in, the fare locks as USDC escrow, and the driver earns cedis each hour the crate stayed cold. Warm hours refund in naira.">
 <link rel="stylesheet" href="styles.css">
 </head>
 <body>
@@ -13,18 +13,20 @@
   <div class="labels">
     <span class="pill">Live on Stellar testnet</span>
     <span class="pill pill-warn">Logger: simulator, real signing</span>
-    <span class="pill">Testnet XLM, no wallet needed</span>
+    <span class="pill">Naira in &middot; USDC escrow &middot; cedis out</span>
   </div>
 </header>
 
 <main>
   <section class="hero">
     <div class="hero-copy">
-      <p class="kicker">Lagos to Abuja &middot; one crate of fresh fish</p>
+      <p class="kicker">Lagos to Accra &middot; one crate of fresh fish</p>
       <h1>Mama Ngozi pays for <em>cold</em>,<br>not promises.</h1>
-      <p class="lede">She locks <strong>₦80,000</strong> before the truck moves. The driver earns
-      <strong>₦10,000 for every hour the crate stayed cold</strong>, proven by a signed temperature
-      logger sealed inside. A warm hour refunds her automatically. No fight at delivery.</p>
+      <p class="lede">She pays <strong>₦150,000</strong> in before the truck moves and it locks as
+      <strong>100 USDC in escrow</strong>. The driver earns <strong>GH₵156.25 for every hour the
+      crate stayed cold</strong>, proven by a signed temperature logger sealed inside. A warm hour
+      refunds her in naira automatically, and border dwell is forgiven. No fight at delivery,
+      and neither side needs a Stellar account.</p>
       <div class="controls">
         <a href="app.html" class="btn btn-primary" style="text-decoration:none;display:inline-flex;align-items:center">Open the app</a>
         <button id="startBtn" class="btn btn-ghost">Start trip</button>
@@ -75,7 +77,7 @@
       <div class="route" aria-hidden="true">
         <span class="city">Lagos</span>
         <div class="road"><div class="truck" id="truck"></div></div>
-        <span class="city">Abuja</span>
+        <span class="city">Accra</span>
       </div>
     </div>
   </section>
@@ -83,13 +85,13 @@
   <section class="ledger" aria-label="Hourly money slices">
     <div class="ledger-head">
       <h2>The ledger</h2>
-      <p>₦80,000 locked &middot; 8 hours &middot; cold threshold 4°C &middot; 15 warm minutes of grace per hour</p>
+      <p>₦150,000 in &middot; 100 USDC locked &middot; GH₵1,250 to earn &middot; 8 hours &middot; cold threshold 4°C &middot; 15 warm minutes of grace per hour</p>
     </div>
     <ol class="slices" id="slices"></ol>
     <div class="totals">
-      <div><span class="total-label">Driver earned</span><span class="total-value" id="driverTotal">₦0</span></div>
+      <div><span class="total-label">Driver earned (cedis)</span><span class="total-value" id="driverTotal">GH₵0.00</span></div>
       <div><span class="total-label">Refunded to Mama Ngozi</span><span class="total-value refund" id="refundTotal">₦0</span></div>
-      <div><span class="total-label">Still locked</span><span class="total-value" id="lockedTotal">₦80,000</span></div>
+      <div><span class="total-label">Still locked (USDC escrow)</span><span class="total-value" id="lockedTotal">100.00 USDC</span></div>
     </div>
   </section>
 
@@ -102,10 +104,13 @@
     <dl class="proof-meta" id="proofMeta"></dl>
     <ol class="proof-hours" id="proofHours"></ol>
     <p class="proof-readback" id="proofReadback" hidden></p>
-    <p class="proof-note">The ₦80,000 fare is mirrored as 8 testnet XLM, 1 XLM per hour, so every
-    slice above has a real transaction beside it. Keys are throwaway, made in your browser and
-    funded by friendbot. The logger is a simulator device with real Ed25519 signing; the contract
-    verifies each signature and computes the verdict on-chain.</p>
+    <p class="proof-note">Honest split: this showcase scene settles on the v1 testnet contract as
+    8 testnet XLM, 1 XLM per hour, so every slice above has a real transaction beside it. The
+    product app behind <strong>Open the app</strong> runs contract v2 with real Circle testnet
+    USDC escrow, border dwell and dispute. Anchor legs (naira in, cedis out) are simulated and
+    labelled at demo rates; no anchor partnership yet. Keys are throwaway, made in your browser
+    and funded by friendbot. The logger is a simulator device with real Ed25519 signing; the
+    contract verifies each signature and computes the verdict on-chain.</p>
   </section>
 
   <section class="receipt" id="receipt" hidden aria-live="polite">
@@ -115,16 +120,16 @@
   </section>
 
   <section class="how">
-    <article><h3>1. Lock</h3><p>Trader locks the full fare before loading. Driver sees the money is real and cannot be refused at delivery.</p></article>
+    <article><h3>1. Lock</h3><p>Trader pays naira in and the fare locks as USDC escrow before loading. Driver sees the money is real and cannot be refused at delivery.</p></article>
     <article><h3>2. Prove cold</h3><p>A sealed logger signs temperature readings. Nobody can rewrite the trip afterwards.</p></article>
-    <article><h3>3. Earn or refund</h3><p>Cold hours release to the driver. Warm hours return to the trader. The record decides, not an argument.</p></article>
+    <article><h3>3. Earn or refund</h3><p>Cold hours release to the driver in cedis. Warm hours return to the trader in naira. Border dwell is forgiven. The record decides, not an argument.</p></article>
   </section>
 </main>
 
 <footer>
   <p>ChillPay for Stellar Hacks: Full Orbit. Real today: slice math, signed logger batches, and
-  Soroban settlement on Stellar testnet with a live proof panel. Simulated today: the temperature
-  logger device itself.</p>
+  Soroban settlement on Stellar testnet with a live proof panel; the product app escrows Circle
+  testnet USDC on contract v2. Simulated today: the logger device and the anchor legs.</p>
 </footer>
 
 <script src="src/slices.js"></script>

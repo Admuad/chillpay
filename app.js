@@ -6,7 +6,7 @@
    wiring fails, the scene still plays and settles locally, and the proof
    panel says so plainly. Hashes appear only after network confirmation. */
 (function () {
-  var TOTAL_KOBO = 8000000; // ₦80,000, mirrored as 8 testnet XLM
+  var TOTAL_KOBO = 15000000; // ₦150,000 fare = 100 USDC escrow = GH₵1,250 at demo rates; showcase settles v1 as 8 testnet XLM
   var HOURS = 8;
   var READINGS_PER_HOUR = 6; // one signed reading every 10 minutes
   var TICK_MS = 420;
@@ -36,6 +36,8 @@
   var live = null; // { sdk, server, trader, driver, logger, tripId, seq, queue, failed }
 
   function naira(kobo) { return '₦' + Math.round(kobo / 100).toLocaleString('en-NG'); }
+  function cedis(kobo) { return 'GH₵' + (kobo / TOTAL_KOBO * 1250).toFixed(2); }
+  function usdc(kobo) { return (kobo / TOTAL_KOBO * 100).toFixed(2) + ' USDC'; }
 
   /* ---------- proof panel ---------- */
   function proofEvent(ev) { proof = W.reduceProof(proof, ev); renderProof(); }
@@ -60,7 +62,7 @@
     var rows = metaRow('Contract',
       '<a href="' + W.explorerContractUrl(proof.contractId) + '" target="_blank" rel="noopener">' +
       W.shortAddr(proof.contractId) + '</a>');
-    if (proof.tripId !== null) rows += metaRow('Trip', '#' + proof.tripId + ' · 8 XLM locked');
+    if (proof.tripId !== null) rows += metaRow('Trip', '#' + proof.tripId + ' · showcase v1, 8 testnet XLM locked');
     if (proof.createTx) rows += metaRow('Lock tx', txLink(proof.createTx));
     if (proof.trader) rows += metaRow('Trader key',
       '<a href="' + W.explorerAccountUrl(proof.trader) + '" target="_blank" rel="noopener">' + W.shortAddr(proof.trader) + '</a> (throwaway)');
@@ -98,7 +100,7 @@
       var li = document.createElement('li');
       li.className = 'slice';
       li.innerHTML = '<span class="hr">HOUR ' + (i + 1) + '</span>' +
-        '<span class="amt">' + naira(amt) + '</span>' +
+        '<span class="amt">' + cedis(amt) + '</span>' +
         '<span class="verdict">locked</span>';
       slicesEl.appendChild(li);
     });
@@ -139,9 +141,9 @@
   }
 
   function renderTotals() {
-    document.getElementById('driverTotal').textContent = naira(state.driver);
+    document.getElementById('driverTotal').textContent = cedis(state.driver);
     document.getElementById('refundTotal').textContent = naira(state.refunded);
-    document.getElementById('lockedTotal').textContent = naira(TOTAL_KOBO - state.driver - state.refunded);
+    document.getElementById('lockedTotal').textContent = usdc(TOTAL_KOBO - state.driver - state.refunded);
   }
 
   function tick() {
@@ -190,8 +192,8 @@
     startBtn.textContent = 'Trip complete';
     hint.textContent = 'That is the whole product: the temperature record decided who got paid.';
     document.getElementById('receiptLine').textContent =
-      'Delivered in Abuja. ' + state.coldHours + ' cold hour' + (state.coldHours === 1 ? '' : 's') +
-      ' paid the driver ' + naira(state.driver) + '. ' +
+      'Delivered in Accra. ' + state.coldHours + ' cold hour' + (state.coldHours === 1 ? '' : 's') +
+      ' paid the driver ' + cedis(state.driver) + '. ' +
       (state.refunded > 0
         ? naira(state.refunded) + ' refunded to Mama Ngozi for warm time, automatically.'
         : 'No warm time, no refund. Full fare earned.');
