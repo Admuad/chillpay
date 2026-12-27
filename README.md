@@ -72,7 +72,7 @@ Border dwell, silent-logger alerts, dispute pause/resolve on-chain, an
 activity feed for both sides, and trader plus driver receipts are built in.
 Cross-device trip codes carry public terms and poll `get_trip` read-only
 every 15 seconds for live status; settling stays on the creating device
-until a backend exists. Cancel before start returns fare and fee. Trip history, wallet ledger and
+until a backend exists. Cancel before start returns fare and fee. The trip card also shows the locked-funds exit clock and mutual-cancel buttons from the v3 source; those calls need contract v3, which is not deployed yet, and the card says so. Trip history, wallet ledger and
 per-driver cold-hours records are saved in this browser (localStorage)
 until a backend exists; the trip code carries public terms only, never
 secret keys, so joining on another device is a read-only view of the
@@ -81,12 +81,13 @@ invitation for now. Anchor legs are simulated; escrow is real Circle testnet USD
 ## Run the tests
 
 ```bash
-npm test              # 77 unit tests
+npm test              # 85 unit tests
+cargo test --manifest-path contracts/chillpay/Cargo.toml  # 19 contract tests
 npm run ui-live-trip  # drive the showcase headlessly through a live testnet trip
 npm run product-live-trip  # drive the product app: create, join, warm refund, settle, cancel
 ```
 
-77 tests: slice verdicts (cold/warm/partial/grace, threshold boundary,
+85 tests: locked-funds exit clocks and mutual cancel, slice verdicts (cold/warm/partial/grace, threshold boundary,
 rounding, conservation across 200 random trips), logger signing
 (valid signature, tampered temperature, wrong key, replay, out-of-order
 hour, non-60-minute batch, wrong trip), an end-to-end signed trip, wiring
@@ -135,8 +136,8 @@ funding, settlement and payout incl. 100 random trips).
   Integer minor units; driver paid + trader refunded always equals locked total.
 - `src/wiring.js` — pure live-wiring helpers: canonical batch form, explorer
   URLs, proof-panel state machine (idle/funding/locking/live/done/local/partial).
-- `vendor/` — vendored `@stellar/stellar-sdk` 14.6.1 browser bundle, lazy-loaded.
-- `contracts/chillpay/` — Soroban contract v2 (Rust, 13/13 tests: slice math, dwell attestation, dispute, replay/tamper rejection).
+- `vendor/` — vendored browser bundles: `@stellar/stellar-sdk` 14.6.1 (lazy-loaded, CDN fallback), GSAP/ScrollTrigger, Three.js.
+- `contracts/chillpay/` — Soroban contract (Rust, 19/19 tests: slice math, dwell attestation, dispute, replay/tamper rejection, locked-funds exits). Testnet still runs v2; v3 exits are built locally, see docs/contract-v3-notes.md.
 - `scripts/` — scripted testnet trip, headless live showcase trip, and
   headless live product trip (`PRODUCT_OFFLINE=1` runs the honest-failure
   fallback checks when testnet egress is unavailable).
@@ -145,7 +146,7 @@ funding, settlement and payout incl. 100 random trips).
 
 ## Next slices, in order
 
-1. ~~Logger signing simulator with Ed25519 and tamper/replay tests.~~ Done 14 Dec 2026, 9/9 logger tests pass; UI wiring still pending.
+1. ~~Logger signing simulator with Ed25519 and tamper/replay tests.~~ Done 14 Dec 2026, 9/9 logger tests pass, wired into the UI.
 2. ~~Soroban contract spike on Stellar testnet.~~ Done 14 Dec 2026: Rust
    tests pass (13/13 on v2), contract deployed, 8-hour trip settled on testnet, proof in
    `docs/testnet-proof.md`, toolchain in `docs/toolchain.md`.
@@ -159,5 +160,5 @@ funding, settlement and payout incl. 100 random trips).
    accept/reject/expire, seal gate, driver payout.~~ Built and
    live-verified 14 Dec 2026 (trips #4 and #5 on testnet).
 6. ~~Full product depth on first scaffold: cross-border logic, USDC escrow, border dwell, dispute, silent logger, activity, receipts both sides.~~ Done 15 Dec 2026, live product trip on contract v2. Premium UI rebuild is parked by Muhammed's decision, debate later.
-7. UI polish pass (motion, videography framing for the demo).
-8. 60-second demo video and DoraHacks submission package.
+7. ~~Locked-funds exits (claim timeout, mutual cancel).~~ Built 19 Dec 2026 in contract source and app exit clock/buttons, Rust 19/19 and JS 85/85. Not deployed: testnet still runs v2, and the app says exit calls need v3. See `docs/contract-v3-notes.md`.
+8. Deploy contract v3 to testnet, re-point the app, and prove one timeout and one mutual cancel live. Optional demo video; submission values in `docs/submission-pack.md`.

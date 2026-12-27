@@ -300,6 +300,14 @@
           <button type="button" class="btn btn-primary" id="resolveBtn" hidden>Resolve dispute</button>
         </div>
         <p class="status-line" id="borderStatus" aria-live="polite"></p>
+        <h4>If someone goes silent</h4>
+        <div id="exitBody"></div>
+        <div class="controls">
+          <button type="button" class="btn btn-danger" id="claimTimeoutBtn" hidden>Claim timeout, refund unproven slices</button>
+          <button type="button" class="btn btn-ghost" id="proposeCancelBtn" hidden>Propose mutual cancel (trader)</button>
+          <button type="button" class="btn btn-primary" id="acceptCancelBtn" hidden>Accept mutual cancel (driver)</button>
+        </div>
+        <p class="status-line" id="exitStatus" aria-live="polite"></p>
       </article>
     </div>
 
@@ -332,6 +340,7 @@
   <p>ChillPay for Stellar Hacks: Full Orbit. Real today: Lagos to Accra product flow, driver
   invitation and assignment, Circle testnet USDC escrow in Soroban contract v2, signed logger
   batches, border-dwell forgiveness with signed attestation, dispute pause, cancel before start,
+  locked-funds exits (timeout and mutual cancel, contract v3 built locally; testnet still runs v2 until redeployed),
   cross-device read-only status from the trip code. Simulated today: logger and border devices,
   seeded demo drivers, naira-in and cedi-out anchor legs at demo rates. Not yet: anchor
   partnership, cross-device accounts, hardware logger.</p>

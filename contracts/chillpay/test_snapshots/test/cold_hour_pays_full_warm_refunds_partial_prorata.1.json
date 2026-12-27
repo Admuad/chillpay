@@ -203,6 +203,28 @@
                   },
                   {
                     "key": {
+                      "symbol": "cancel_proposed_by"
+                    },
+                    "val": "void"
+                  },
+                  {
+                    "key": {
+                      "symbol": "created_at"
+                    },
+                    "val": {
+                      "u64": "0"
+                    }
+                  },
+                  {
+                    "key": {
+                      "symbol": "dispute_opened_at"
+                    },
+                    "val": {
+                      "u64": "0"
+                    }
+                  },
+                  {
+                    "key": {
                       "symbol": "dispute_state"
                     },
                     "val": {
@@ -235,6 +257,14 @@
                     },
                     "val": {
                       "u32": 0
+                    }
+                  },
+                  {
+                    "key": {
+                      "symbol": "expected_end"
+                    },
+                    "val": {
+                      "u64": "28800"
                     }
                   },
                   {
@@ -315,6 +345,18 @@
                     },
                     "val": {
                       "u32": 5
+                    }
+                  },
+                  {
+                    "key": {
+                      "symbol": "settled_reason"
+                    },
+                    "val": {
+                      "vec": [
+                        {
+                          "symbol": "None"
+                        }
+                      ]
                     }
                   },
                   {

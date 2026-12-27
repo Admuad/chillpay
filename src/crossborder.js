@@ -494,7 +494,8 @@
   var EVENT_KINDS = [
     'invite', 'accept', 'reject', 'expire', 'fund', 'seal',
     'hour-settled', 'warm-refund', 'dwell', 'dispute', 'silent',
-    'withdraw', 'cancel', 'complete'
+    'withdraw', 'cancel', 'complete',
+    'timeout', 'cancel-proposed', 'cancel-accepted'
   ];
 
   // makeEvent(kind, trip, meta). trip supplies names, route, corridor;
@@ -620,6 +621,29 @@
         traderText = 'The ' + route + ' trip was cancelled' +
           (refundAmount ? ' and ' + refundAmount + ' returned to you' : '') + '.';
         driverText = 'The ' + route + ' trip was cancelled before it started.';
+        break;
+      case 'timeout':
+        title = 'Timeout exit claimed';
+        traderText = 'No readings proved the remaining hours, so the unproven ' +
+          'slices refunded to you' + (refundAmount ? ': ' + refundAmount : '') +
+          '. Proven cold hours stay paid.';
+        driverText = 'The trip timed out with hours unproven. Those slices ' +
+          'refunded to ' + trader + '; your proven cold hours stay paid.';
+        break;
+      case 'cancel-proposed':
+        title = 'Mutual cancel proposed';
+        traderText = 'A mutual cancel was proposed on the ' + route + ' trip. ' +
+          'It only closes when the other side accepts; proven cold hours stay paid.';
+        driverText = 'A mutual cancel was proposed on the ' + route + ' trip. ' +
+          'Accept to refund the unproven remainder to ' + trader + ' now.';
+        break;
+      case 'cancel-accepted':
+        title = 'Mutual cancel accepted';
+        traderText = 'Both sides agreed to cancel the ' + route + ' trip. The ' +
+          'unproven remainder refunded to you' +
+          (refundAmount ? ': ' + refundAmount : '') + '.';
+        driverText = 'Both sides agreed to cancel the ' + route + ' trip. Your ' +
+          'proven cold hours stay paid; the rest refunded to ' + trader + '.';
         break;
       case 'complete':
         title = 'Trip complete';
@@ -794,6 +818,75 @@
   }
   function canRaiseDispute(trip, nowMs) { return disputeState(trip, nowMs).open; }
 
+
+  /* ---------- locked-funds exits (contract v3 mirror) ---------- */
+  // Same clocks as the contract: claim_timeout opens 24h after the
+  // expected end (funding time + trip hours, or the contract's
+  // expected_end when read back), or 72h after a dispute opened,
+  // whichever comes first. Unproven slices refund the trader; proven
+  // cold slices stay with the driver. Mutual cancel needs both sides.
+  var TIMEOUT_GRACE_MS = 24 * 60 * 60 * 1000;
+  var DISPUTE_AUTO_RELEASE_MS = 72 * 60 * 60 * 1000;
+
+  function exitState(trip, nowMs) {
+    var t = trip || {};
+    var now = toMs(nowMs);
+    if (now == null) now = Date.now();
+    var state = t.flowState || t.status || 'open';
+    var closed = state === 'settled' || state === 'cancelled' ||
+      state === 'complete' || state === 'completed' || !!t.exitReason;
+    var expectedEnd = toMs(t.expectedEndAt);
+    if (expectedEnd == null) {
+      var start = toMs(t.funding && t.funding.fundedAt);
+      if (start == null) start = toMs(t.fundedAt);
+      if (start != null && t.hours) expectedEnd = start + Number(t.hours) * 3600 * 1000;
+    }
+    var timeoutAt = expectedEnd == null ? null : expectedEnd + TIMEOUT_GRACE_MS;
+    var disputeOpened = t.disputeOpen ? toMs(t.disputeOpenedAt) : null;
+    var disputeAutoReleaseAt = disputeOpened == null ? null
+      : disputeOpened + DISPUTE_AUTO_RELEASE_MS;
+    var deadlines = [timeoutAt, disputeAutoReleaseAt].filter(function (d) { return d != null; });
+    var claimAt = deadlines.length ? Math.min.apply(null, deadlines) : null;
+    var claimable = !closed && claimAt != null && now > claimAt;
+    var rows = t.settled || [];
+    var paid = rows.reduce(function (sum, r) { return sum + Number(r.driverPaidStroops || 0); }, 0);
+    var refunded = rows.reduce(function (sum, r) { return sum + Number(r.traderRefundedStroops || 0); }, 0)
+      + Number(t.exitRefundStroops || 0);
+    var remainderStroops = t.totalStroops != null
+      ? Math.max(0, Number(t.totalStroops) - paid - refunded) : null;
+    var proposedBy = t.cancelProposedBy || null;
+    return {
+      closed: closed,
+      exitReason: t.exitReason || null,
+      expectedEndAt: isoOrNull(expectedEnd),
+      timeoutAt: isoOrNull(timeoutAt),
+      disputeAutoReleaseAt: isoOrNull(disputeAutoReleaseAt),
+      claimAt: isoOrNull(claimAt),
+      claimable: claimable,
+      claimVia: claimable
+        ? (disputeAutoReleaseAt != null && now > disputeAutoReleaseAt &&
+            (timeoutAt == null || disputeAutoReleaseAt <= timeoutAt)
+            ? 'stalled-dispute' : 'no-show')
+        : null,
+      msUntilClaim: claimAt == null ? null : Math.max(0, claimAt - now),
+      remainderStroops: remainderStroops,
+      cancelProposedBy: proposedBy,
+      canProposeCancel: !closed && !proposedBy,
+      canAcceptCancelAs: !closed && proposedBy
+        ? (proposedBy === 'trader' ? 'driver' : 'trader') : null,
+      message: closed
+        ? 'This trip is closed' + (t.exitReason ? ' (' + t.exitReason + ')' : '') +
+          '. Escrow for it is at zero.'
+        : claimAt == null
+          ? 'The exit clock starts when escrow is funded.'
+          : claimable
+            ? 'Exit open: claiming now refunds every unproven slice to the ' +
+              'trader. Proven cold hours stay paid.'
+            : 'If no readings arrive, the remaining fare auto-refunds to the ' +
+              'trader after ' + isoOrNull(claimAt) + '.'
+    };
+  }
+
   /* ---------- receipts ---------- */
   // traderReceipt(trip, quote, settledRows) / driverReceipt(...).
   // quote and rows may be omitted when the trip carries fareNaira, hours,
@@ -931,6 +1024,9 @@
     LOGGER_SILENT_AFTER_INTERVALS: LOGGER_SILENT_AFTER_INTERVALS,
     loggerHealth: loggerHealth,
     disputeState: disputeState, canRaiseDispute: canRaiseDispute,
+    TIMEOUT_GRACE_MS: TIMEOUT_GRACE_MS,
+    DISPUTE_AUTO_RELEASE_MS: DISPUTE_AUTO_RELEASE_MS,
+    exitState: exitState,
     traderReceipt: traderReceipt, driverReceipt: driverReceipt
   };
 });

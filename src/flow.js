@@ -140,7 +140,7 @@
     invited: ['accepted', 'open', 'cancelled'],       // open = rejected or expired
     accepted: ['assigned', 'draft', 'cancelled'],     // draft = lock failed, retry funding
     draft: ['assigned', 'cancelled'],
-    assigned: ['in-transit', 'cancelled'],
+    assigned: ['in-transit', 'cancelled', 'settled'], // settled: locked-funds exit before hour 0
     'in-transit': ['settled'],
     settled: [],
     cancelled: []

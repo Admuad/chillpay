@@ -206,8 +206,11 @@
   function tripTotals(trip) {
     var rows = trip.settled || [];
     var driverPaid = rows.reduce(function (s, r) { return s + Number(r.driverPaidStroops || 0); }, 0);
-    var refunded = rows.reduce(function (s, r) { return s + Number(r.traderRefundedStroops || 0); }, 0);
-    if (trip.status === 'cancelled') { refunded = Number(trip.totalStroops || 0); driverPaid = 0; }
+    var refunded = rows.reduce(function (s, r) { return s + Number(r.traderRefundedStroops || 0); }, 0)
+      + Number(trip.exitRefundStroops || 0);
+    if (trip.status === 'cancelled' && !trip.exitReason) {
+      refunded = Number(trip.totalStroops || 0); driverPaid = 0;
+    }
     return {
       driverPaidStroops: driverPaid,
       traderRefundedStroops: refunded,
@@ -265,6 +268,8 @@
       lines.push('Hour ' + (r.hour + 1) + ' ' + r.verdict + ': ' + r.tx);
     });
     if (trip.cancelTx) lines.push('Cancel tx: ' + trip.cancelTx);
+    if (trip.exitReason) lines.push('Exit: ' + trip.exitReason +
+      (trip.exitTx ? ' · ' + trip.exitTx : ''));
     return lines.join('\n');
   }
 

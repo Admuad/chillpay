@@ -86,7 +86,9 @@
     try {
       var map = { invited: 'invite', accepted: 'accept', rejected: 'reject', expired: 'expire',
         funded: 'fund', sealed: 'seal', cancelled: 'cancel', completed: 'complete',
-        'dispute-opened': 'dispute', 'dispute-resolved': 'dispute', 'logger-silent': 'silent' };
+        'dispute-opened': 'dispute', 'dispute-resolved': 'dispute', 'logger-silent': 'silent',
+        'timeout-claimed': 'timeout', 'cancel-proposed': 'cancel-proposed',
+        'cancel-accepted': 'cancel-accepted' };
       var ev = X.makeEvent(map[kind] || kind, trip,
         Object.assign({ at: new Date().toISOString() }, meta || {}));
       trip.activity = X.sortEvents((trip.activity || []).concat([ev]), 'desc').slice(0, 60);
@@ -522,8 +524,26 @@
           settledHours: Number(v.settled_hours),
           dwellUsedMinutes: v.dwell_used_minutes != null ? Number(v.dwell_used_minutes) : null,
           disputeState: v.dispute_state ? String(Array.isArray(v.dispute_state) ? v.dispute_state[0] : v.dispute_state) : null,
-          lastActivityTimestamp: v.last_activity_timestamp != null ? Number(v.last_activity_timestamp) : null
+          lastActivityTimestamp: v.last_activity_timestamp != null ? Number(v.last_activity_timestamp) : null,
+          expectedEnd: v.expected_end != null ? Number(v.expected_end) : null,
+          disputeOpenedAt: v.dispute_opened_at ? Number(v.dispute_opened_at) : null,
+          settledReason: v.settled_reason
+            ? String(Array.isArray(v.settled_reason) ? v.settled_reason[0] : v.settled_reason) : null,
+          cancelProposedBy: v.cancel_proposed_by || null
         };
+        if (trip.readBack.expectedEnd) {
+          trip.expectedEndAt = new Date(trip.readBack.expectedEnd * 1000).toISOString();
+        }
+        if (trip.readBack.disputeOpenedAt) {
+          trip.disputeOpenedAt = new Date(trip.readBack.disputeOpenedAt * 1000).toISOString();
+        }
+        if (trip.readBack.settledReason && trip.readBack.settledReason !== 'None') {
+          trip.exitReason = trip.readBack.settledReason;
+        }
+        if (trip.readBack.cancelProposedBy) {
+          trip.cancelProposedBy = trip.readBack.cancelProposedBy === trip.traderAddr
+            ? 'trader' : 'driver';
+        }
         if (trip.readBack.disputeState) trip.disputeOpen = trip.readBack.disputeState === 'Open';
         persist(trip);
         openWorkspace(trip, false);
@@ -671,6 +691,7 @@
     if (trip.buyUsdcTx) rows += metaRow('Buy USDC tx', txLink(trip.buyUsdcTx));
     if (trip.createTx) rows += metaRow('Lock tx', txLink(trip.createTx));
     if (trip.cancelTx) rows += metaRow('Cancel tx', txLink(trip.cancelTx));
+    if (trip.exitTx) rows += metaRow('Exit tx (' + esc(trip.exitReason || 'exit') + ')', txLink(trip.exitTx));
     if (trip.traderAddr) rows += metaRow('Trader key',
       '<a href="' + W.explorerAccountUrl(trip.traderAddr) + '" target="_blank" rel="noopener">' +
       W.shortAddr(trip.traderAddr) + '</a> (throwaway)');
@@ -1176,7 +1197,106 @@
     $('resolveBtn').hidden = !(trip.disputeOpen && !trip.readOnly && trip.secrets);
     $('disputeBtn').disabled = busy;
     $('resolveBtn').disabled = busy;
+    renderExit(trip);
   }
+  function renderExit(trip) {
+    var exit = X.exitState(trip, Date.now());
+    var funded = trip.onchainTripId != null;
+    var fmt = function (iso) {
+      return iso ? new Date(iso).toLocaleString() : 'not set';
+    };
+    $('exitBody').innerHTML =
+      '<dl class="proof-meta">' +
+      metaRow('Exit clock', funded ? esc(exit.message)
+        : 'The exit clock starts when escrow is funded. After that, silence ' +
+          'cannot trap the fare.') +
+      (funded && !exit.closed
+        ? metaRow('Expected end', fmt(exit.expectedEndAt)) +
+          metaRow('Timeout claim opens', fmt(exit.claimAt) +
+            (exit.disputeAutoReleaseAt
+              ? ' (dispute auto-release ' + fmt(exit.disputeAutoReleaseAt) + ')' : '')) +
+          metaRow('Unproven remainder', W.formatUsdc(exit.remainderStroops || 0) +
+            ' testnet refunds the trader on exit; proven cold hours stay paid')
+        : '') +
+      (exit.cancelProposedBy && !exit.closed
+        ? metaRow('Mutual cancel', 'Proposed by the ' + exit.cancelProposedBy +
+            '. Waiting for the ' + exit.canAcceptCancelAs + ' to accept.')
+        : '') +
+      '</dl>' +
+      '<p class="form-note">Timeout opens 24 hours after the expected end, or 72 ' +
+      'hours after a dispute opens. Anyone can claim it; the caller gains ' +
+      'nothing. Exit calls need contract v3, built locally; the live testnet ' +
+      'contract is still v2 until it is redeployed.</p>';
+    var live = funded && !trip.readOnly && !!trip.secrets && !exit.closed &&
+      ['assigned', 'in-transit'].indexOf(trip.flowState) !== -1;
+    $('claimTimeoutBtn').hidden = !live;
+    $('claimTimeoutBtn').disabled = busy || !exit.claimable;
+    $('claimTimeoutBtn').textContent = exit.claimable
+      ? 'Claim timeout now, refund ' + W.formatUsdc(exit.remainderStroops || 0)
+      : 'Claim timeout (opens ' + fmt(exit.claimAt) + ')';
+    $('proposeCancelBtn').hidden = !(live && exit.canProposeCancel);
+    $('proposeCancelBtn').disabled = busy;
+    $('acceptCancelBtn').hidden = !(live && exit.canAcceptCancelAs);
+    $('acceptCancelBtn').disabled = busy;
+    if (exit.canAcceptCancelAs) {
+      $('acceptCancelBtn').textContent = 'Accept mutual cancel (' +
+        exit.canAcceptCancelAs + ', same-device demo)';
+    }
+  }
+  function exitCall(kind) {
+    var trip = active;
+    if (!trip || busy || !trip.secrets) return;
+    setBusy(true);
+    statusLine('exitStatus', kind === 'claim_timeout'
+      ? 'Claiming the timeout exit on testnet. Unproven slices refund the trader...'
+      : kind === 'propose_cancel'
+        ? 'Proposing a mutual cancel on testnet...'
+        : 'Accepting the mutual cancel on testnet...');
+    withKeys(trip).then(function (ctx) {
+      var sdk = ctx.sdk;
+      var id = sdk.nativeToScVal(BigInt(trip.onchainTripId), { type: 'u64' });
+      if (kind === 'claim_timeout') return invoke(sdk, ctx.server, kind, [id], ctx.trader);
+      if (kind === 'propose_cancel') {
+        return invoke(sdk, ctx.server, kind,
+          [id, sdk.Address.fromString(ctx.trader.publicKey()).toScVal()], ctx.trader);
+      }
+      return invoke(sdk, ctx.server, kind,
+        [id, sdk.Address.fromString(ctx.driver.publicKey()).toScVal()], ctx.driver);
+    }).then(function (out) {
+      if (kind === 'propose_cancel') {
+        trip.cancelProposedBy = 'trader';
+        logActivity(trip, 'cancel-proposed', { tx: out.hash });
+        persist(trip);
+        statusLine('exitStatus', 'Mutual cancel proposed. The driver accepts to ' +
+          'refund the unproven remainder now; proven cold hours stay paid.');
+      } else {
+        var refunded = Number(out.value || 0);
+        trip.exitRefundStroops = refunded;
+        trip.exitReason = kind === 'claim_timeout' ? 'Timeout' : 'MutualCancel';
+        trip.exitTx = out.hash;
+        trip.cancelProposedBy = null;
+        trip.disputeOpen = false;
+        trip.disputeOpenedAt = null;
+        trip.settledAt = new Date().toISOString();
+        trip = F.transition(trip, 'settled');
+        logActivity(trip, kind === 'claim_timeout' ? 'timeout-claimed' : 'cancel-accepted',
+          { tx: out.hash });
+        persist(trip);
+        statusLine('exitStatus', 'Exit closed on testnet: ' + W.formatUsdc(refunded) +
+          ' refunded to the trader, proven cold hours stay with ' +
+          trip.driverName + ', escrow is at zero.');
+      }
+      openWorkspace(trip, false);
+      return readBack(trip);
+    }).catch(function (err) {
+      statusLine('exitStatus', 'Exit call did not go through (' +
+        String(err && err.message || err).slice(0, 140) +
+        '). Nothing moved; the trip is unchanged.', true);
+    }).then(function () { setBusy(false); });
+  }
+  $('claimTimeoutBtn').addEventListener('click', function () { exitCall('claim_timeout'); });
+  $('proposeCancelBtn').addEventListener('click', function () { exitCall('propose_cancel'); });
+  $('acceptCancelBtn').addEventListener('click', function () { exitCall('accept_cancel'); });
   function disputeCall(method) {
     var trip = active;
     if (!trip || busy || !trip.secrets) return;
@@ -1194,6 +1314,7 @@
       return invoke(ctx.sdk, ctx.server, method, args, signer);
     }).then(function (out) {
       trip.disputeOpen = method === 'raise_dispute';
+      trip.disputeOpenedAt = method === 'raise_dispute' ? new Date().toISOString() : null;
       logActivity(trip, method === 'raise_dispute' ? 'dispute-opened' : 'dispute-resolved',
         { tx: out.hash });
       persist(trip);

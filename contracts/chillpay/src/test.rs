@@ -7,6 +7,7 @@ use soroban_sdk::{vec, Address, Env};
 struct Fixture {
     env: Env,
     client: ChillPayClient<'static>,
+    contract_id: Address,
     token_client: token::Client<'static>,
     trader: Address,
     driver: Address,
@@ -46,7 +47,7 @@ fn setup_with_dwell_cap(total: i128, hours: u32, max_dwell_minutes: u32) -> Fixt
         &border_pubkey,
         &max_dwell_minutes,
     );
-    Fixture { env, client, token_client, trader, driver, logger, border, trip_id }
+    Fixture { env, client, contract_id, token_client, trader, driver, logger, border, trip_id }
 }
 
 fn readings(env: &Env, parts: &[(i32, u32)]) -> Vec<Reading> {
@@ -370,4 +371,209 @@ fn last_activity_recorded_on_create_and_submit() {
     let trip = client.get_trip(&trip_id);
     assert_eq!(trip.last_activity_ledger, 2_440);
     assert_eq!(trip.last_activity_timestamp, 1_700_007_200);
+}
+
+// ---- v3: locked-funds exits ----
+
+fn set_time(f: &Fixture, ts: u64) {
+    f.env.ledger().set_timestamp(ts);
+}
+
+#[test]
+fn timeout_before_deadline_reverts_after_pays_exact_remainder() {
+    let f = setup(80_000, 8); // created at t=0, expected_end 28_800
+    let trip = f.client.get_trip(&f.trip_id);
+    assert_eq!(trip.created_at, 0);
+    assert_eq!(trip.expected_end, 28_800);
+    assert_eq!(trip.settled_reason, SettledReason::None);
+    // Exactly at expected_end + 24h is not yet past it.
+    set_time(&f, 28_800 + TIMEOUT_GRACE_SECONDS);
+    assert_eq!(
+        f.client.try_claim_timeout(&f.trip_id),
+        Err(Ok(Error::TimeoutNotReached))
+    );
+    // One second later anyone can claim; the whole lock refunds.
+    set_time(&f, 28_800 + TIMEOUT_GRACE_SECONDS + 1);
+    assert_eq!(f.client.claim_timeout(&f.trip_id), 80_000);
+    let trip = f.client.get_trip(&f.trip_id);
+    assert_eq!(trip.status, Status::Settled);
+    assert_eq!(trip.settled_reason, SettledReason::Timeout);
+    assert_eq!(trip.driver_paid, 0);
+    assert_eq!(trip.trader_refunded, 80_000);
+    assert_eq!(f.token_client.balance(&f.trader), 80_000);
+    assert_eq!(f.token_client.balance(&f.contract_id), 0);
+    // Double-claim fails.
+    assert_eq!(
+        f.client.try_claim_timeout(&f.trip_id),
+        Err(Ok(Error::TripClosed))
+    );
+}
+
+#[test]
+fn timeout_partial_trip_refunds_only_unproven_rest() {
+    let f = setup(80_001, 8); // slices 10001 then 10000 x7
+    for hour in 0..3u32 {
+        submit(&f, hour, hour as u64, &[(20, 60)]); // 3 cold hours proven
+    }
+    set_time(&f, 28_800 + TIMEOUT_GRACE_SECONDS + 1);
+    // Driver keeps 10001+10000+10000; only the 5 unproven slices refund.
+    assert_eq!(f.client.claim_timeout(&f.trip_id), 50_000);
+    let trip = f.client.get_trip(&f.trip_id);
+    assert_eq!(trip.settled_hours, 3);
+    assert_eq!(trip.driver_paid, 30_001);
+    assert_eq!(trip.driver_paid + trip.trader_refunded, 80_001);
+    assert_eq!(f.token_client.balance(&f.driver), 30_001);
+    assert_eq!(f.token_client.balance(&f.trader), 50_000);
+    assert_eq!(f.token_client.balance(&f.contract_id), 0);
+}
+
+#[test]
+fn stalled_dispute_auto_releases_fresh_dispute_does_not() {
+    // 72-hour trip so the 72h dispute clock beats expected_end + 24h.
+    let f = setup(72_000, 72);
+    for hour in 0..3u32 {
+        submit(&f, hour, hour as u64, &[(20, 60)]);
+    }
+    set_time(&f, 100);
+    f.client.raise_dispute(&f.trip_id, &f.driver);
+    assert_eq!(f.client.get_trip(&f.trip_id).dispute_opened_at, 100);
+    // Fresh dispute: neither clock has run out.
+    set_time(&f, 100 + DISPUTE_AUTO_RELEASE_SECONDS);
+    assert_eq!(
+        f.client.try_claim_timeout(&f.trip_id),
+        Err(Ok(Error::TimeoutNotReached))
+    );
+    // Stalled past 72h: claim closes it, proven slices stay paid.
+    set_time(&f, 100 + DISPUTE_AUTO_RELEASE_SECONDS + 1);
+    assert_eq!(f.client.claim_timeout(&f.trip_id), 69_000);
+    let trip = f.client.get_trip(&f.trip_id);
+    assert_eq!(trip.status, Status::Settled);
+    assert_eq!(trip.settled_reason, SettledReason::Timeout);
+    assert_eq!(trip.dispute_state, DisputeState::Resolved);
+    assert_eq!(trip.driver_paid + trip.trader_refunded, 72_000);
+    assert_eq!(f.token_client.balance(&f.contract_id), 0);
+}
+
+#[test]
+fn mutual_cancel_needs_both_parties() {
+    let f = setup(80_000, 8);
+    submit(&f, 0, 0, &[(20, 60)]);
+    submit(&f, 1, 1, &[(20, 60)]); // 20_000 proven cold
+    let stranger = Address::generate(&f.env);
+    // Accept with nothing pending, and stranger propose, both fail.
+    assert_eq!(
+        f.client.try_accept_cancel(&f.trip_id, &f.driver),
+        Err(Ok(Error::NoCancelProposal))
+    );
+    assert_eq!(
+        f.client.try_propose_cancel(&f.trip_id, &stranger),
+        Err(Ok(Error::NotParty))
+    );
+    f.client.propose_cancel(&f.trip_id, &f.trader);
+    assert_eq!(
+        f.client.get_trip(&f.trip_id).cancel_proposed_by,
+        Some(f.trader.clone())
+    );
+    // One-sided: proposer cannot accept their own proposal, a second
+    // proposal overwrites nothing, a stranger cannot accept.
+    assert_eq!(
+        f.client.try_accept_cancel(&f.trip_id, &f.trader),
+        Err(Ok(Error::CancelNeedsOtherParty))
+    );
+    assert_eq!(
+        f.client.try_propose_cancel(&f.trip_id, &f.driver),
+        Err(Ok(Error::CancelAlreadyProposed))
+    );
+    assert_eq!(
+        f.client.try_accept_cancel(&f.trip_id, &stranger),
+        Err(Ok(Error::NotParty))
+    );
+    // The other party accepts: remainder refunds now, no waiting.
+    assert_eq!(f.client.accept_cancel(&f.trip_id, &f.driver), 60_000);
+    let trip = f.client.get_trip(&f.trip_id);
+    assert_eq!(trip.status, Status::Settled);
+    assert_eq!(trip.settled_reason, SettledReason::MutualCancel);
+    assert_eq!(trip.cancel_proposed_by, None);
+    assert_eq!(trip.driver_paid + trip.trader_refunded, 80_000);
+    assert_eq!(f.token_client.balance(&f.driver), 20_000);
+    assert_eq!(f.token_client.balance(&f.trader), 60_000);
+    assert_eq!(f.token_client.balance(&f.contract_id), 0);
+    // Closed for every exit afterwards.
+    assert_eq!(
+        f.client.try_accept_cancel(&f.trip_id, &f.driver),
+        Err(Ok(Error::TripClosed))
+    );
+    assert_eq!(
+        f.client.try_propose_cancel(&f.trip_id, &f.trader),
+        Err(Ok(Error::TripClosed))
+    );
+    set_time(&f, 28_800 + TIMEOUT_GRACE_SECONDS + 1);
+    assert_eq!(
+        f.client.try_claim_timeout(&f.trip_id),
+        Err(Ok(Error::TripClosed))
+    );
+}
+
+#[test]
+fn claim_after_cancelled_and_completed_reason() {
+    let f = setup(80_000, 8);
+    f.client.cancel_before_start(&f.trip_id);
+    set_time(&f, 28_800 + TIMEOUT_GRACE_SECONDS + 1);
+    assert_eq!(
+        f.client.try_claim_timeout(&f.trip_id),
+        Err(Ok(Error::TripClosed))
+    );
+    assert_eq!(
+        f.client.try_propose_cancel(&f.trip_id, &f.trader),
+        Err(Ok(Error::TripClosed))
+    );
+
+    let f = setup(80_000, 8);
+    for hour in 0..8u32 {
+        submit(&f, hour, hour as u64, &[(20, 60)]);
+    }
+    let trip = f.client.get_trip(&f.trip_id);
+    assert_eq!(trip.status, Status::Settled);
+    assert_eq!(trip.settled_reason, SettledReason::Completed);
+    assert_eq!(f.token_client.balance(&f.contract_id), 0);
+}
+
+#[test]
+fn exit_conservation_across_mixed_trips() {
+    // Deterministic sweep: awkward totals, partial cold/warm mixes,
+    // closed by timeout or mutual cancel. Escrow always ends at zero.
+    let mut seed: u64 = 0x9e3779b97f4a7c15;
+    let mut next = move || {
+        seed ^= seed << 13;
+        seed ^= seed >> 7;
+        seed ^= seed << 17;
+        seed
+    };
+    for i in 0..24 {
+        let hours = 1 + (next() % 24) as u32;
+        let total = 1 + (next() % 500_000) as i128;
+        let f = setup(total, hours);
+        let settle = ((next() % (hours as u64 + 1)) as u32).min(hours);
+        for hour in 0..settle {
+            let parts = if next() % 3 == 0 { [(140, 60)] } else { [(20, 60)] };
+            submit(&f, hour, hour as u64, &parts);
+        }
+        if settle < hours {
+            if i % 2 == 0 {
+                set_time(&f, hours as u64 * 3600 + TIMEOUT_GRACE_SECONDS + 1);
+                f.client.claim_timeout(&f.trip_id);
+            } else {
+                f.client.propose_cancel(&f.trip_id, &f.driver);
+                f.client.accept_cancel(&f.trip_id, &f.trader);
+            }
+        }
+        let trip = f.client.get_trip(&f.trip_id);
+        assert_eq!(trip.status, Status::Settled);
+        assert_eq!(trip.driver_paid + trip.trader_refunded, total);
+        assert_eq!(f.token_client.balance(&f.contract_id), 0);
+        assert_eq!(
+            f.token_client.balance(&f.driver) + f.token_client.balance(&f.trader),
+            total
+        );
+    }
 }
