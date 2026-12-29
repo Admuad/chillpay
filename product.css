@@ -277,3 +277,10 @@ input:focus,select:focus,textarea:focus{outline:0;border-color:#25866d;box-shado
 @media(prefers-reduced-motion:reduce){
  .app-hero,.honest-card,.view,.workspace,.preview-slice,.btn{animation:none!important;transition:none!important}
 }
+
+
+/* State surfaces: make empty, progress, and failure feedback deliberate. */
+.status-line:not(:empty){padding:.72rem .9rem;border:1px solid #cfe0d5;border-left:3px solid #25866d;border-radius:12px;background:#f1f8f3;line-height:1.5;color:#23483b}
+.status-line.error{border-color:#e8c8a9;border-left-color:#bd6d2e;background:#fff5eb;color:#8a4d1c}
+#historyEmpty:not([hidden]),#activityEmpty:not([hidden]),.inbox-list>.form-note{margin:1rem 0;padding:1rem 1.1rem;border:1px dashed #c8d8cd;border-radius:16px;background:linear-gradient(145deg,#f2f8f2,#fffdf6);color:#52685e;line-height:1.55}
+#historyEmpty:not([hidden])::before,#activityEmpty:not([hidden])::before,.inbox-list>.form-note::before{content:"";flex:0 0 7px;width:7px;height:7px;margin:.48rem .1rem 0 0;border-radius:50%;background:#399b72;box-shadow:0 0 0 4px #399b7218}
