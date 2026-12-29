@@ -36,6 +36,57 @@ A local payment rail can hold naira in Lagos. It cannot hold neutral value acros
 | On-chain proof | `docs/testnet-proof.md`: deploy, trip lock, warm refund, dwell-forgiven payment, cancel refund hashes |
 | Honesty | Simulated parts labelled in app and below; contract v3 exits in source, not deployed |
 
+## The problem
+
+Cold-chain trade across West African borders runs on trust and arguments. A trader pays upfront, the driver controls the cooling, and when fish arrives warm nobody can prove which hours failed, so the trader eats the loss or the driver eats an unfair deduction. Border queues punish drivers for delays they did not cause. Local rails stop at the border; cash does not settle disputes.
+
+## The solution
+
+ChillPay turns each hour into evidence. The fare locks in Soroban escrow before the truck moves. A sealed logger signs the temperature record; the contract verifies each signature on-chain and settles slice by slice: proven cold hours pay the driver, warm hours refund the trader, signed border-dwell evidence forgives queue time. Neither side needs a Stellar account in the product story: naira in, cedis out, anchors at the edges.
+
+## Features
+
+- **Hourly slice settlement** with conservation: driver paid + trader refunded always equals the locked total, property-tested over random trips.
+- **Signed logger proof**: real Ed25519, contract-verified; tampered, wrong-key, replayed and out-of-order readings rejected in tests.
+- **Border dwell forgiveness** with signed attestation, so queue time is not treated as a broken cold chain.
+- **Full product flow**: driver board, invite/accept/reject/expire, funding with fee breakdown and top-up, logger seal gate, dispute pause/resolve, driver payout wallet in cedis, cancel-before-start refund, receipts for both sides.
+- **Locked-funds exits** in contract source: claim timeout and mutual cancel with an exit clock in the app (v3, not deployed yet, labelled).
+- **Honest labelling everywhere**: simulated anchors, logger device and demo drivers are marked in the UI, never dressed as live.
+
+## How it works
+
+```mermaid
+flowchart LR
+    A[Trader pays naira in] --> B[USDC locks in Soroban escrow]
+    B --> C[Sealed logger signs hourly temperature]
+    C --> D{Cold hour?}
+    D -->|Yes| E[Slice released to driver]
+    D -->|Warm| F[Slice refunded to trader]
+    C --> G[Border dwell attestation]
+    G -->|Forgiven| E
+    E --> H[Driver cashes out cedis in Accra]
+    F --> I[Trader refunded in Lagos]
+```
+
+## Tech stack
+
+| Layer | Tech |
+|---|---|
+| Contract | Rust, Soroban, Circle testnet USDC escrow |
+| Frontend | Vanilla JS, GSAP motion, Three.js showcase scene, no build step |
+| Proof | Ed25519 logger signing verified on-chain, live proof panel with explorer links |
+| Tests | Node test runner 85/85, cargo test 19/19, headless live-trip scripts |
+| Hosting | GitHub Pages, static |
+
+## Judging criteria alignment
+
+| Criterion | Where to see it |
+|---|---|
+| Working product (30) | Live showcase + product app, judge path above, on-chain proof hashes in `docs/testnet-proof.md` |
+| Innovation (25) | Hourly evidence-based settlement for informal cross-border cold-chain trade; border-dwell forgiveness as a first-class rule |
+| Market fit (25) | Lagos to Accra fish trade corridor, naira-in/cedi-out, neither side manages a Stellar account |
+| Code quality (20) | Pure tested engines shared browser/Node, conservation property tests, honest real-vs-simulated table below |
+
 ## Run it
 
 No build step. The Stellar SDK browser bundle is vendored in `vendor/`
