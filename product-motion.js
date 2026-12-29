@@ -14,8 +14,10 @@
     var hero = document.querySelector(".app-hero");
     if (!hero) return;
     var targets = hero.querySelectorAll(".kicker,h1,.lede,.honest-card");
-    gsap.fromTo(targets, { y: 22, opacity: 0 }, {
-      y: 0, opacity: 1, duration: .72, stagger: .09, ease: "power3.out", clearProps: "transform"
+    // Animate position only. Text stays visible even if GSAP loads slowly,
+    // is interrupted, or fails after this script has started.
+    gsap.from(targets, {
+      y: 22, duration: .72, stagger: .09, ease: "power3.out", clearProps: "transform"
     });
   }
 
