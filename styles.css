@@ -184,3 +184,86 @@ body{overflow-x:clip}
   .hero-facts li{border-right:0;margin:0;padding:0}
   .hero-facts strong{font-size:.95rem}
 }
+
+
+/* Premium showcase pass: sharpen the first impression without changing the demo story. */
+.hero{position:relative;isolation:isolate;overflow:hidden}
+.hero:after{content:"";position:absolute;inset:0;z-index:0;pointer-events:none;background:radial-gradient(42rem 30rem at 90% 10%,rgba(46,230,168,.075),transparent 70%)}
+.hero>*{position:relative;z-index:1}
+.hero>div:first-child{max-width:43rem}
+.hero h1{max-width:10ch;letter-spacing:-.045em;text-wrap:balance}
+.hero .lede{max-width:38rem}
+.hero .controls{align-items:center}
+.hero .btn-primary{box-shadow:0 12px 30px rgba(46,230,168,.16)}
+.hero .btn-primary:hover:not(:disabled){box-shadow:0 16px 36px rgba(46,230,168,.24)}
+.hero-facts{gap:.7rem 0}
+.hero-facts li{min-width:0}
+.stage{isolation:isolate}
+.stage:after{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(180deg,rgba(3,19,17,.12),transparent 35%,transparent 72%,rgba(3,19,17,.24))}
+.stage-temp,.stage-logger,.stage-route,.stage-note{z-index:1}
+.stage-temp,.stage-logger{backdrop-filter:blur(12px);box-shadow:0 10px 28px rgba(0,0,0,.18)}
+.stage-route{letter-spacing:.09em}
+.ledger,.proof,.receipt{scroll-margin-top:5rem}
+.ledger-head p{max-width:100%;line-height:1.55}
+.step{box-shadow:0 10px 28px rgba(18,49,44,.035)}
+.step:hover{border-color:#b7cfc2}
+.why{box-shadow:0 24px 60px rgba(11,36,34,.12)}
+.why-list li{transition:transform .2s ease,border-color .2s ease,background .2s ease}
+.why-list li:hover{transform:translateY(-2px);border-color:#3a7566;background:rgba(255,255,255,.055)}
+.proof-badge{white-space:nowrap}
+.cta{position:relative}
+.cta h2{letter-spacing:-.035em}
+.cta .btn-primary{box-shadow:0 12px 28px rgba(14,90,78,.18)}
+.cta .btn-primary:hover:not(:disabled){box-shadow:0 16px 34px rgba(14,90,78,.25)}
+@media(max-width:860px){
+  .hero{gap:1.5rem;padding-bottom:2.6rem}
+  .hero>div:first-child{max-width:48rem}
+  .stage{min-height:320px}
+}
+@media(max-width:560px){
+  .hero{padding:1.35rem 1rem 2rem}
+  .hero h1{font-size:clamp(2.7rem,13vw,4rem);max-width:9ch}
+  .hero .lede{font-size:.98rem;line-height:1.62}
+  .hero .controls{display:grid;grid-template-columns:1fr}
+  .hero .controls .btn{width:100%;min-height:50px}
+  .stage{height:48svh;min-height:290px;border-radius:20px}
+  .stage-temp{top:.7rem;right:.7rem;padding:.5rem .65rem}
+  .stage-logger{left:.7rem;top:.7rem;padding:.5rem .65rem}
+  .stage-route{left:.7rem;right:.7rem;bottom:2.45rem;gap:.35rem;font-size:.57rem;letter-spacing:.07em}
+  .stage-note{left:.7rem;bottom:.7rem;font-size:.83rem}
+  .ledger,.proof,.receipt{margin:1rem .7rem;border-radius:19px;padding:1.1rem}
+  .ledger-head{align-items:flex-start}
+  .ledger-head p{font-size:.68rem}
+  .why{margin:0 .7rem;border-radius:20px;padding:1.25rem}
+  .why h2{font-size:2rem}
+  .proof-hours li{align-items:flex-start;flex-direction:column;gap:.35rem}
+  .cta{padding:3.2rem 1rem}
+}
+@media(max-width:380px){
+  .hero h1{font-size:2.55rem}
+  .stage{min-height:270px}
+  .stage-route{font-size:.52rem}
+  .hero-facts{grid-template-columns:repeat(3,minmax(0,1fr));gap:.55rem}
+  .hero-facts span{font-size:.7rem}
+}
+@media(prefers-reduced-motion:reduce){
+  .why-list li{transition:none}
+}
+
+
+/* Final mobile edge guard: keep the navigation and eyebrow inside the viewport. */
+.topbar,.topnav,.hero-copy,.hero .kicker{min-width:0;max-width:100%}
+.hero .kicker{overflow-wrap:anywhere;word-break:normal}
+@media(max-width:560px){
+  .topbar{padding-inline:clamp(.75rem,4vw,1rem);gap:.6rem}
+  .topbar .brand{flex:0 0 auto}
+  .topnav{flex:0 1 auto;gap:.35rem}
+  .topnav .nav-cta{display:inline-flex;align-items:center;justify-content:center;
+    max-width:100%;white-space:nowrap;padding:.5rem .8rem;font-size:.86rem}
+  .hero .kicker{font-size:.64rem;letter-spacing:.11em;line-height:1.6}
+}
+@media(max-width:380px){
+  .topbar{gap:.45rem}
+  .topnav .nav-cta{padding:.45rem .65rem;font-size:.8rem}
+  .hero .kicker{letter-spacing:.08em}
+}
