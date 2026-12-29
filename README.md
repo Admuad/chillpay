@@ -2,6 +2,14 @@
 
 **She pays for cold, not promises.**
 
+<img src="favicon.svg" alt="ChillPay logo" width="120">
+
+**Live showcase:** https://admuad.github.io/chillpay/ · **Product app:** https://admuad.github.io/chillpay/app.html · **Repo:** https://github.com/Admuad/chillpay
+
+> **Judge path, 30 seconds:** open the live showcase, press **Start trip**, switch cooling off mid-trip, watch the warm hour refund in the live proof panel with explorer links. Then open the product app for the full trader/driver flow on contract v2. No wallet, no sign-up.
+
+## The idea
+
 Lagos to Accra, cold all the way. A fish trader pays naira in, the fare locks
 as USDC in Soroban escrow before the truck moves, and the driver earns cedis
 for each hourly slice the crate stayed cold, proven by a signed temperature
@@ -12,7 +20,21 @@ naira in, cedis out, anchors at the edges (simulated and labelled in this
 demo, no anchor partnership yet). Local Lagos to Abuja runs use the same
 contract as a secondary mode.
 
-Built for Stellar Hacks: Full Orbit (deadline 29 Dec 2026, 21:00 WAT).
+Built for Stellar Hacks: Full Orbit.
+
+## Why Stellar is load-bearing
+
+A local payment rail can hold naira in Lagos. It cannot hold neutral value across three borders (Seme-Krake, Hilacondji, Aflao), release it in Accra against signed temperature proof, and refund the warm slices to Lagos, with neither side trusting the other or us. Stellar anchors move the local money in and out; Soroban escrow decides who earned what. Remove Stellar and the product collapses into a trusted middleman holding cash.
+
+## Proof at a glance
+
+| Check | Evidence |
+|---|---|
+| Product contract v2 (testnet) | `CBOLAJ6A72MWMI7G4CGFBKQYTHXI6DVUQ3OXQU2N7X7IWNEZYXI5SM6Y`, Circle testnet USDC escrow |
+| Showcase contract v1 (testnet) | `CDABYUQIVQ2RG6PJ3Z7S66DOVXHX3U26UKVX4U6F5NXS2O4IRWQXKGWN`, 8 testnet XLM |
+| Tests | JS 85/85 (`npm test`), Rust 19/19 (`cargo test --manifest-path contracts/chillpay/Cargo.toml`) |
+| On-chain proof | `docs/testnet-proof.md`: deploy, trip lock, warm refund, dwell-forgiven payment, cancel refund hashes |
+| Honesty | Simulated parts labelled in app and below; contract v3 exits in source, not deployed |
 
 ## Run it
 
