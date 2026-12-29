@@ -188,7 +188,8 @@ body{overflow-x:clip}
 
 /* Premium showcase pass: sharpen the first impression without changing the demo story. */
 .hero{position:relative;isolation:isolate;overflow:hidden}
-.hero:after{content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;background:radial-gradient(42rem 30rem at 90% 10%,rgba(46,230,168,.075),transparent 70%)}
+.hero:after{content:"";position:absolute;inset:0;z-index:0;pointer-events:none;background:radial-gradient(42rem 30rem at 90% 10%,rgba(46,230,168,.075),transparent 70%)}
+.hero>*{position:relative;z-index:1}
 .hero>div:first-child{max-width:43rem}
 .hero h1{max-width:10ch;letter-spacing:-.045em;text-wrap:balance}
 .hero .lede{max-width:38rem}
