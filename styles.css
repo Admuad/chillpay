@@ -249,3 +249,21 @@ body{overflow-x:clip}
 @media(prefers-reduced-motion:reduce){
   .why-list li{transition:none}
 }
+
+
+/* Final mobile edge guard: keep the navigation and eyebrow inside the viewport. */
+.topbar,.topnav,.hero-copy,.hero .kicker{min-width:0;max-width:100%}
+.hero .kicker{overflow-wrap:anywhere;word-break:normal}
+@media(max-width:560px){
+  .topbar{padding-inline:clamp(.75rem,4vw,1rem);gap:.6rem}
+  .topbar .brand{flex:0 0 auto}
+  .topnav{flex:0 1 auto;gap:.35rem}
+  .topnav .nav-cta{display:inline-flex;align-items:center;justify-content:center;
+    max-width:100%;white-space:nowrap;padding:.5rem .8rem;font-size:.86rem}
+  .hero .kicker{font-size:.64rem;letter-spacing:.11em;line-height:1.6}
+}
+@media(max-width:380px){
+  .topbar{gap:.45rem}
+  .topnav .nav-cta{padding:.45rem .65rem;font-size:.8rem}
+  .hero .kicker{letter-spacing:.08em}
+}
