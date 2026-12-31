@@ -1,12 +1,35 @@
+<div align="center">
+
+<img src="logo.svg" alt="ChillPay logo" width="180">
+
 # ChillPay
 
 **She pays for cold, not promises.**
 
-<img src="favicon.svg" alt="ChillPay logo" width="120">
+[Live Demo](https://admuad.github.io/chillpay/) · [Product App](https://admuad.github.io/chillpay/app.html) · [Judge Verification](#proof-at-a-glance) · [BUIDL](https://dorahacks.io/build/57574) · [Contract v2 on Stellar Expert](https://stellar.expert/explorer/testnet/contract/CBOLAJ6A72MWMI7G4CGFBKQYTHXI6DVUQ3OXQU2N7X7IWNEZYXI5SM6Y)
 
-**Live showcase:** https://admuad.github.io/chillpay/ · **Product app:** https://admuad.github.io/chillpay/app.html · **Repo:** https://github.com/Admuad/chillpay
+`Stellar` · `Soroban` · `USDC escrow` · `Testnet live` · `JS 85/85` · `Rust 19/19`
 
-> **Judge path, 30 seconds:** open the live showcase, press **Start trip**, switch cooling off mid-trip, watch the warm hour refund in the live proof panel with explorer links. Then open the product app for the full trader/driver flow on contract v2. No wallet, no sign-up.
+<img src="hero.svg" alt="ChillPay: Send, Pay, Trust. Across borders, with confidence." width="100%">
+
+</div>
+
+**ChillPay is cross-border cold-chain escrow on Stellar: a Lagos fish trader locks USDC in a Soroban contract before the truck moves, and the driver is paid slice by slice only for hours a sealed temperature logger proves stayed cold, with warm hours refunded automatically.** It is built for the Lagos to Accra corridor, where naira-in and cedi-out traders and drivers settle across three borders without trusting each other, a middleman, or a Stellar account of their own. Border-dwell time is forgiven with signed attestation, so drivers are not punished for queues they did not cause. Live on Stellar testnet today, no wallet or sign-up needed to judge it.
+
+> **Judge path, 30 seconds:** open the [live showcase](https://admuad.github.io/chillpay/), press **Start trip**, switch cooling off mid-trip, watch the warm hour refund in the live proof panel with explorer links. Then open the [product app](https://admuad.github.io/chillpay/app.html) for the full trader/driver flow on contract v2.
+
+## Proof at a glance
+
+| Check | Evidence |
+|---|---|
+| Live demo | Showcase https://admuad.github.io/chillpay/ · Product app https://admuad.github.io/chillpay/app.html |
+| Product contract v2 (Stellar testnet) | `CBOLAJ6A72MWMI7G4CGFBKQYTHXI6DVUQ3OXQU2N7X7IWNEZYXI5SM6Y`, Circle testnet USDC escrow |
+| Showcase contract v1 (Stellar testnet) | `CDABYUQIVQ2RG6PJ3Z7S66DOVXHX3U26UKVX4U6F5NXS2O4IRWQXKGWN`, 8 testnet XLM |
+| Tests | JS 85/85 (`npm test`), Rust 19/19 (`cargo test --manifest-path contracts/chillpay/Cargo.toml`) |
+| On-chain proof | `docs/testnet-proof.md`: deploy, trip lock, warm refund, dwell-forgiven payment, cancel refund hashes |
+| Honesty | Simulated parts labelled in app and below; contract v3 locked-funds exits in source, not deployed |
+
+Built for **Stellar Hacks: Full Orbit**.
 
 ## The idea
 
@@ -25,16 +48,6 @@ Built for Stellar Hacks: Full Orbit.
 ## Why Stellar is load-bearing
 
 A local payment rail can hold naira in Lagos. It cannot hold neutral value across three borders (Seme-Krake, Hilacondji, Aflao), release it in Accra against signed temperature proof, and refund the warm slices to Lagos, with neither side trusting the other or us. Stellar anchors move the local money in and out; Soroban escrow decides who earned what. Remove Stellar and the product collapses into a trusted middleman holding cash.
-
-## Proof at a glance
-
-| Check | Evidence |
-|---|---|
-| Product contract v2 (testnet) | `CBOLAJ6A72MWMI7G4CGFBKQYTHXI6DVUQ3OXQU2N7X7IWNEZYXI5SM6Y`, Circle testnet USDC escrow |
-| Showcase contract v1 (testnet) | `CDABYUQIVQ2RG6PJ3Z7S66DOVXHX3U26UKVX4U6F5NXS2O4IRWQXKGWN`, 8 testnet XLM |
-| Tests | JS 85/85 (`npm test`), Rust 19/19 (`cargo test --manifest-path contracts/chillpay/Cargo.toml`) |
-| On-chain proof | `docs/testnet-proof.md`: deploy, trip lock, warm refund, dwell-forgiven payment, cancel refund hashes |
-| Honesty | Simulated parts labelled in app and below; contract v3 exits in source, not deployed |
 
 ## The problem
 
