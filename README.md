@@ -1,14 +1,16 @@
 <div align="center">
 
-<img src="favicon.svg" alt="ChillPay logo" width="120">
+<img src="logo.svg" alt="ChillPay logo" width="180">
 
 # ChillPay
 
 **She pays for cold, not promises.**
 
-**Live demo:** https://admuad.github.io/chillpay/ · **Product app:** https://admuad.github.io/chillpay/app.html · **BUIDL:** https://dorahacks.io/build/57574
+[Live Demo](https://admuad.github.io/chillpay/) · [Product App](https://admuad.github.io/chillpay/app.html) · [Judge Verification](#proof-at-a-glance) · [BUIDL](https://dorahacks.io/build/57574) · [Contract v2 on Stellar Expert](https://stellar.expert/explorer/testnet/contract/CBOLAJ6A72MWMI7G4CGFBKQYTHXI6DVUQ3OXQU2N7X7IWNEZYXI5SM6Y)
 
 `Stellar` · `Soroban` · `USDC escrow` · `Testnet live` · `JS 85/85` · `Rust 19/19`
+
+<img src="hero.svg" alt="ChillPay: Send, Pay, Trust. Across borders, with confidence." width="100%">
 
 </div>
 
